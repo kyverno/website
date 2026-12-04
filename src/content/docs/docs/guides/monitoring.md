@@ -618,7 +618,10 @@ spec:
       scheme: http
       targetPort: 8000
       tlsConfig:
-        insecureSkipVerify: true
+        ca:
+          secret:
+            name: kyverno-svc.kyverno.svc.kyverno-tls-ca
+            key: tls.crt
   namespaceSelector:
     matchNames:
       - kyverno
