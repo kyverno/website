@@ -527,18 +527,18 @@ spec:
   variables:
     - name: expectedHash
       expression: >-
-        "403554a5dfea78d1ca4a8ff5830ac2ae"
-    - name: md5sum
+        "28327d2d1d8875964c0e44e38f1f7e86c329f8be9e1bb5857c7f9a0ea4f6707b"
+    - name: sha256sum
       expression: >-
-        hash.md5(object.spec.template.spec.containers[0].image)
+        hash.sha256(object.spec.template.spec.containers[0].image)
     - name: accept
       expression: >-
-        variables.md5sum == variables.expectedHash
+        variables.sha256sum == variables.expectedHash
   validations:
     - expression: >-
         variables.accept
       messageExpression: >-
-        'Expected MD5 hash ' + variables.expectedHash + ', got: ' + variables.md5sum
+        'Expected SHA-256 hash ' + variables.expectedHash + ', got: ' + variables.sha256sum
 ```
 
 ## Math library

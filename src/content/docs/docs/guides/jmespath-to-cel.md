@@ -31,7 +31,7 @@ The following JMESPath filters are not yet fully supported in the CEL engine:
 | `items()`                     | `myMap.map(k, {"key": k, "value": myMap[k]})`                      |
 | `label_match()`               | `map1 == map2`                                                     |
 | `lookup()`                    | `map["key"]` / `array[index]`                                      |
-| `md5()`                       | `md5(str)` (Hash library — deprecated; prefer `sha256(str)`)       |
+| `md5()`                       | `hash.md5(str)` (Hash library — deprecated; prefer `hash.sha256(str)`) |
 | `modulo()`                    | `a % b`                                                            |
 | `multiply()`                  | Not yet supported (upstream contribution in progress)              |
 | `object_from_lists()`         | `listObjToMap(...)` (Transform library)                            |
@@ -47,8 +47,8 @@ The following JMESPath filters are not yet fully supported in the CEL engine:
 | `replace_all()`               | `str.replace(old, new, -1)`                                        |
 | `round()`                     | `math.round(num, places)` (Math library)                           |
 | `semver_compare()`            | `semver(str).isGreaterThan(semver(str2))`, `.isLessThan()`         |
-| `sha1()`                      | `sha1(str)` (Hash library — deprecated; prefer `sha256(str)`)      |
-| `sha256()`                    | `sha256(str)` (Hash library)                                       |
+| `sha1()`                      | `hash.sha1(str)` (Hash library — deprecated; prefer `hash.sha256(str)`) |
+| `sha256()`                    | `hash.sha256(str)` (Hash library)                                  |
 | `split()`                     | `str.split(delimiter)`                                             |
 | `subtract()`                  | `quantity(q).sub(quantity(q2))` / `quantity(q).sub(int)`           |
 | `sum()`                       | Not supported (no array-reduce equivalent)                         |
@@ -823,11 +823,11 @@ validations:
 
 The JMESPath hash filters have direct equivalents in the CEL [Hash library](/docs/policy-types/cel-libraries#hash-library).
 
-| JMESPath      | CEL           | Notes |
-| ------------- | ------------- | ----- |
-| `md5(str)`    | `md5(str)`    | Deprecated; prefer `sha256(str)` |
-| `sha1(str)`   | `sha1(str)`   | Deprecated; prefer `sha256(str)` |
-| `sha256(str)` | `sha256(str)` | Recommended |
+| JMESPath      | CEL                | Notes |
+| ------------- | ------------------ | ----- |
+| `md5(str)`    | `hash.md5(str)`    | Deprecated; prefer `hash.sha256(str)` |
+| `sha1(str)`   | `hash.sha1(str)`   | Deprecated; prefer `hash.sha256(str)` |
+| `sha256(str)` | `hash.sha256(str)` | Recommended |
 
 **Example:** This policy validates the SHA-256 hash of an image name against an expected value.
 
@@ -837,7 +837,8 @@ JMESPath (`ClusterPolicy`):
 mutate:
   patchStrategicMerge:
     metadata:
-      name: '{{ sha256(request.object.metadata.name) }}'
+      annotations:
+        image-sha256: '{{ sha256(request.object.spec.template.spec.containers[0].image) }}'
 ```
 
 CEL (`ValidatingPolicy`):
@@ -847,7 +848,7 @@ variables:
   - name: expectedHash
     expression: '"28327d2d1d8875964c0e44e38f1f7e86c329f8be9e1bb5857c7f9a0ea4f6707b"'
   - name: sha256sum
-    expression: sha256(object.spec.template.spec.containers[0].image)
+    expression: hash.sha256(object.spec.template.spec.containers[0].image)
 validations:
   - expression: variables.sha256sum == variables.expectedHash
     messageExpression: '"Expected SHA-256 hash " + variables.expectedHash + ", got: " + variables.sha256sum'

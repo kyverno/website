@@ -615,7 +615,7 @@ spec:
   endpoints:
     - interval: 60s
       path: /metrics
-      scheme: http
+      scheme: https
       targetPort: 8000
       tlsConfig:
         ca:
@@ -629,6 +629,10 @@ spec:
     matchLabels:
       app.kubernetes.io/instance: kyverno
 ```
+
+:::note[Note]
+Prometheus Operator resolves `tlsConfig.ca.secret` in the `ServiceMonitor`'s namespace (`monitoring`). Because Kyverno creates `kyverno-svc.kyverno.svc.kyverno-tls-ca` in the `kyverno` namespace, copy or sync that CA Secret into `monitoring` (or create the `ServiceMonitor` in `kyverno`) when scraping metrics over HTTPS.
+:::
 
 Add the appropriate labels.
 
