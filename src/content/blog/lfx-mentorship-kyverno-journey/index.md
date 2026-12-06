@@ -43,11 +43,17 @@ That message came at just the right time and gave me the motivation I needed. It
 
 So I kept going: contributing, working on the policies, attending the meetings and helping with Kyverno's release, which showed me how the project gets shipped to users. Over those months, I understood the project much better.
 
+Around this time, something I never saw coming happened. Jim Bugwadia, Kyverno's Co-founder, nominated me to speak at KubeCon + CloudNativeCon North America 2026. I would join the maintainers to lead the [Kyverno ContribFest](https://events.linuxfoundation.org/kubecon-cloudnativecon-north-america/program/schedule/?search=building+the+future+of+unified+policy-as-code+with+kyverno), and also give a [lightning talk](https://events.linuxfoundation.org/kubecon-cloudnativecon-north-america/program/schedule/?search=kyverno%3A+the+supercharged+future+of+cloud+native+policy+as+code) of my own.
+
+Honestly, I had to read that message twice. The Co-founder of Kyverno himself was asking me to represent his project on one of the biggest stages in cloud native. It was just unbelievable! Only a few months earlier, I was fixing small website issues, and now this. I was so happy and proud, and I couldn't stop smiling for days.
+
+We rushed through everything: the passport, the travel plans and a scholarship application. Everything was falling into place, and I even received the Dan Kohn Scholarship of $2,000. But just when it all seemed set, my US visa didn't come through, and I couldn't go. It stung for a while, but I believe everything happens for a reason. Being nominated was a win in itself, and it only made me more determined to keep going.
+
 ## Getting selected for LFX Mentorship
 
 For Term 3, I applied to the project [_Update Pod Security Standards for User Namespaces_](https://github.com/cncf/mentoring/issues/1982).
 
-Along with a résumé and cover letter, the application asked for a short video, 2 to 5 minutes long, explaining the problem and a proposed solution. Since I had already spent a few months in the codebase, I felt well prepared. In my video, I explained how I would approach the project.
+Along with a resume and cover letter, the application asked for a short video, 2 to 5 minutes long, explaining the problem and a proposed solution. Since I had already spent a few months in the codebase, I felt well prepared. In my video, I explained how I would approach the project.
 
 And I got selected!
 
