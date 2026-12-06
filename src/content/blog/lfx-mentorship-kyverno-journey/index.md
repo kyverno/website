@@ -51,7 +51,7 @@ Along with a résumé and cover letter, the application asked for a short video,
 
 And I got selected!
 
-I was so happy. Somewhere inside, I had a feeling that it might work out, but seeing the email still felt unreal. It also made me even more motivated to do good work.
+I was over the moon! Somewhere deep down, I had a feeling it might work out, but seeing "Congratulations" in that email was a real pinch me moment. All those months of contributing had finally paid off, and it made me even more excited to do good work.
 
 ![My LFX Mentorship acceptance email](assets/lfx-selection.png)
 
