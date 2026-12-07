@@ -345,11 +345,9 @@ export const PolicyBrowser = ({ policies }) => {
   const endIndex = startIndex + itemsPerPage
   const paginatedPolicies = filteredPolicies.slice(startIndex, endIndex)
 
-  // Clamp currentPage if filtered results shrink totalPages below current page
+  // Clamp currentPage when filtered results shrink or return no matches
   useEffect(() => {
-    if (totalPages > 0) {
-      setCurrentPage((page) => Math.max(1, Math.min(page, totalPages)))
-    }
+    setCurrentPage((page) => Math.max(1, Math.min(page, totalPages)))
   }, [totalPages, setCurrentPage])
 
   const goToPage = (page) => {
