@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution[Warning]
-PolicyExceptions are disabled by default. To enable them, set the `enablePolicyException` flag to `true`. When enabling PolicyExceptions, you must also specify which namespaces they can be used in by setting the `exceptionNamespace` flag.
+PolicyExceptions are disabled by default. To enable them, set the `enablePolicyException` flag to `true`. When enabling PolicyExceptions, you must also specify which namespaces they can be used in by setting the `exceptionNamespace` flag. If you leave `exceptionNamespace` unset, Kyverno applies no exception to CEL policies, and the Helm chart fails to render when exceptions are enabled without a namespace. See [Scope of a PolicyException](#scope-of-a-policyexception).
 For more information, see [Container Flags](/docs/installation/customization#container-flags).
 :::
 
@@ -24,6 +24,73 @@ PolicyExceptions in the `policies.kyverno.io` group (introduced in Kyverno 1.14)
 - The `policyRefs` field specifies the **policy name** and **policy kind** being excluded from enforcement.
 - If the match condition evaluates to `true`, the referenced rule is **skipped** and logged accordingly in **PolicyReports**.
 - Optional **CEL validations** under `validations` define [compensating controls](#compensating-controls) that a matched resource must also satisfy before the exception is granted.
+
+### Scope of a PolicyException
+
+Two fields decide which policies an exception can affect:
+
+| Field                | Meaning                                                                         | Checked against                             |
+| -------------------- | ------------------------------------------------------------------------------- | ------------------------------------------- |
+| `metadata.namespace` | The namespace the exception lives in. It tells Kyverno who wrote the exception. | The `exceptionNamespace` flag               |
+| `spec.namespaces`    | The namespaces whose policies the exception targets.                            | The namespace of the policy being evaluated |
+
+The `exceptionNamespace` flag sets which namespaces Kyverno trusts to author exceptions:
+
+| `exceptionNamespace`                     | Exceptions accepted from | A namespaced policy in `tenant-a` accepts                                     | A cluster-scoped policy accepts     |
+| ---------------------------------------- | ------------------------ | ----------------------------------------------------------------------------- | ----------------------------------- |
+| Unset (default)                          | No namespace             | No exception                                                                  | No exception                        |
+| A namespace, such as `policy-exceptions` | That namespace only      | Exceptions from `policy-exceptions` that list `tenant-a` in `spec.namespaces` | Exceptions from `policy-exceptions` |
+| `*`                                      | Every namespace          | Exceptions from `tenant-a` that list `tenant-a` in `spec.namespaces`          | Exceptions from any namespace       |
+
+A concrete namespace is also the central namespace. One exception there can cover policies in many namespaces, and `spec.namespaces` selects which ones. A policy author can't exempt their own policy, because exceptions written anywhere else are ignored.
+
+For a namespaced policy, such as a `NamespacedValidatingPolicy`, Kyverno applies two checks, and both must pass:
+
+1. The exception lives in a namespace that `exceptionNamespace` accepts. With `*`, that is the policy's own namespace.
+2. The policy's namespace is in `spec.namespaces`.
+
+A cluster-scoped policy, such as a `ValidatingPolicy`, has no namespace, so only the first check applies and `spec.namespaces` is ignored.
+
+`spec.namespaces` only narrows reach. Listing another namespace never gives an exception power over that namespace's policies.
+
+`policyRefs` names a policy by `name` and `kind` only, so `spec.namespaces` is how you say which namespace's copy of a namespaced policy you mean. This matters when two namespaces each have a policy with the same name.
+
+For example, with `exceptionNamespace` set to `policy-exceptions`, this exception exempts the `require-team-label` policy in `tenant-a` and leaves a policy of the same name in `tenant-b` enforced:
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: allow-unlabelled
+  namespace: policy-exceptions
+spec:
+  namespaces:
+    - tenant-a
+  policyRefs:
+    - name: require-team-label
+      kind: NamespacedValidatingPolicy
+  matchConditions:
+    - name: skip-by-name
+      expression: "object.metadata.name == 'unlabelled'"
+```
+
+An exception that references a namespaced policy kind and omits `spec.namespaces` is rejected:
+
+```text
+spec.namespaces: Required value: must be set when policyRefs[0] references a namespaced policy
+```
+
+Each entry in `spec.namespaces` must be a valid namespace name.
+
+:::caution[Warning]
+With `exceptionNamespace` set to `*`, an exception from any namespace can still exempt a cluster-scoped policy in every namespace. Set `exceptionNamespace` to a dedicated namespace and limit who can create PolicyExceptions there.
+:::
+
+#### Upgrading
+
+- If `exceptionNamespace` was empty and exceptions were enabled, Kyverno used to accept exceptions from every namespace. It now accepts none. Set a namespace, or set `*` to keep the previous reach.
+- With `*`, an exception in one namespace no longer applies to a namespaced policy in another namespace. Move the exception into the policy's namespace, or use a central namespace with `spec.namespaces`.
+- An existing exception for a namespaced policy that doesn't set `spec.namespaces` stops applying until you add the field.
 
 ### Using PolicyException with ValidatingPolicy in Admission Mode
 
@@ -65,6 +132,8 @@ spec:
     - name: skip-by-name
       expression: "object.metadata.name == 'skipped-deployment'"
 ```
+
+This exception lives in the `default` namespace, so it applies to the cluster-scoped `ValidatingPolicy` only when `exceptionNamespace` is `default` or `*`.
 
 When the exception is triggered during a live admission request, Kyverno logs the decision in a `PolicyReport`. Below is an example showing the policy rule was skipped due to the matching `PolicyException`.
 
