@@ -93,6 +93,17 @@ kyverno apply /path/to/policy.yaml --cluster
 
 The CLI supports Kubernetes `ValidatingAdmissionPolicy` and `MutatingAdmissionPolicy`, as well as Kyverno CEL policies such as `ValidatingPolicy`. The following examples show how to apply these policy types locally and against a cluster.
 
+### Completing output formats for apply and OCI inspect
+
+Enable [shell completion](/docs/kyverno-cli/reference/kyverno_completion), then press Tab after an output-format flag to see the formats supported by the command. This is available in CLI builds that include [output-format completion for apply and OCI inspect](https://github.com/kyverno/kyverno/pull/19131).
+
+| Command               | Flag              | Suggested formats       |
+| --------------------- | ----------------- | ----------------------- |
+| `kyverno apply`       | `--output-format` | `json`, `yaml`, `table` |
+| `kyverno oci inspect` | `--output`, `-o`  | `json`, `yaml`          |
+
+For example, type `kyverno apply policy.yaml --output-format=ta` and press Tab to complete `table`. To complete `yaml` for an OCI bundle, type `kyverno oci inspect --image registry.example.com/bundle:v1 -o y` and press Tab. These flags suppress filename suggestions even when no format matches the prefix.
+
 ### Applying Kubernetes Native Policies
 
 The `kyverno apply` command can be used to apply native Kubernetes policies and their corresponding bindings to resources, allowing you to test them locally without a cluster.
