@@ -42,7 +42,7 @@ The `exceptionNamespace` flag sets which namespaces Kyverno trusts to author exc
 | A namespace, such as `policy-exceptions` | That namespace only      | Exceptions from `policy-exceptions` that list `tenant-a` in `spec.namespaces` | Exceptions from `policy-exceptions` |
 | `*`                                      | Every namespace          | Exceptions from `tenant-a` that list `tenant-a` in `spec.namespaces`          | Exceptions from any namespace       |
 
-A concrete namespace is also the central namespace. One exception there can cover policies in many namespaces, and `spec.namespaces` selects which ones. A policy author can't exempt their own policy, because exceptions written anywhere else are ignored.
+A concrete namespace is also the central namespace. One exception there can cover policies in many namespaces, and `spec.namespaces` selects which ones. A policy author whose namespace is not the central namespace can't exempt their own policy, because exceptions written anywhere else are ignored.
 
 For a namespaced policy, such as a `NamespacedValidatingPolicy`, Kyverno applies two checks, and both must pass:
 
@@ -91,6 +91,7 @@ With `exceptionNamespace` set to `*`, an exception from any namespace can still 
 - If `exceptionNamespace` was empty and exceptions were enabled, Kyverno used to accept exceptions from every namespace. It now accepts none. Set a namespace, or set `*` to keep the previous reach.
 - With `*`, an exception in one namespace no longer applies to a namespaced policy in another namespace. Move the exception into the policy's namespace, or use a central namespace with `spec.namespaces`.
 - An existing exception for a namespaced policy that doesn't set `spec.namespaces` stops applying until you add the field.
+- If you manage the PolicyException CRDs separately from the Helm chart, upgrade them before the Kyverno controllers. An older CRD prunes `spec.namespaces`.
 
 ### Using PolicyException with ValidatingPolicy in Admission Mode
 
