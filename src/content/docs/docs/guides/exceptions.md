@@ -80,6 +80,12 @@ An exception that references a namespaced policy kind and omits `spec.namespaces
 spec.namespaces: Required value: must be set when policyRefs[0] references a namespaced policy
 ```
 
+With `exceptionNamespace` set to `*`, an exception for a namespaced policy can list only its own namespace. An exception in `tenant-a` that lists `tenant-b` is rejected:
+
+```text
+spec.namespaces[1]: Invalid value: "tenant-b": exceptionNamespace is "*": a namespaced policy only accepts exceptions from its own namespace, so this entry must equal the exception namespace "tenant-a"
+```
+
 Each entry in `spec.namespaces` must be a valid namespace name.
 
 :::caution[Warning]
