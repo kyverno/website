@@ -134,11 +134,11 @@ spec:
               -----END CERTIFICATE-----
             expression: variables.cm.data.certChain # CEL expression resolving to certificate
 
-      source: # Where to fetch signatures and attestations when not stored next to the image (optional)
-        repository: 'ghcr.io/myorg/signatures' # Repository to pull signatures and attestations from instead of the image's own repository
-        PullSecrets: # Kubernetes secrets used to access the signature repository
-          - name: my-registry-secret
-        tagPrefix: 'sig-' # Prefix of the signature and attestation tags (tag-based discovery)
+        source: # Where to fetch signatures and attestations when not stored next to the image (optional)
+          repository: 'ghcr.io/myorg/signatures' # Repository to pull signatures and attestations from instead of the image's own repository
+          PullSecrets: # Kubernetes secrets used to access the signature repository
+            - name: my-registry-secret
+          tagPrefix: 'sig-' # Prefix of the signature and attestation tags (tag-based discovery)
 
         tuf:
           root:
@@ -247,8 +247,7 @@ Use `source` when signatures or attestations are stored outside the image's own 
    When signatures are stored using a custom tag prefix instead of the default `sha256-` prefix (for example, `sig-sha256-<digest>.sig`):
 
    ```bash
-   cosign sign --key cosign.key ghcr.io/myorg/myapp:v1.0.0
-   # Copy or attach the signature tag with the custom prefix, e.g. sig-sha256-<digest>.sig
+cosign sign --key cosign.key --attachment-tag-prefix sig- ghcr.io/myorg/myapp:v1.0.0
    ```
 
    Configure `source.tagPrefix` to match the tag prefix used for tag-based discovery:
