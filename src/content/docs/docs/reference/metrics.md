@@ -674,6 +674,62 @@ Counter - An only-increasing integer representing the number of errors encounter
 
 ---
 
+## Policy exception metrics
+
+### Policy exception inventory
+
+#### Metric name(s)
+
+- `kyverno_policy_exception_info`
+- `kyverno_policy_exception_expires_at`
+
+#### Metric value
+
+- `kyverno_policy_exception_info` is a gauge with a constant value of `1`. Kyverno reports one series for each policy exception and each distinct entry in `spec.policyRefs`. An exception with no policy references reports one series with empty `policy_kind` and `policy_name` labels.
+- `kyverno_policy_exception_expires_at` is a gauge that holds the expiry time as Unix seconds. Kyverno reports it only for exceptions that set `spec.expiresAt`.
+
+Kyverno builds both metrics from the informer cache when Prometheus scrapes, so a deleted exception disappears from the first scrape after the informer observes the delete.
+
+#### Metric labels
+
+| Label               | Allowed values                                                | Description                                                                                                |
+| ------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| exception_namespace |                                                               | Namespace of the `PolicyException`. Both metrics use this label.                                           |
+| exception_name      |                                                               | Name of the `PolicyException`. Both metrics use this label.                                                |
+| policy_kind         | "ValidatingPolicy", "MutatingPolicy", and other policy kinds  | Kind of the referenced policy, as written in `spec.policyRefs`. Only `kyverno_policy_exception_info` uses it. |
+| policy_name         |                                                               | Name of the referenced policy, as written in `spec.policyRefs`. Only `kyverno_policy_exception_info` uses it. |
+
+#### Behavior
+
+- Kyverno reports `policies.kyverno.io` `PolicyException` resources only.
+- The metrics describe which exceptions exist, not whether an exception applies to a request. They don't count how often an exception bypasses a policy.
+- Expired exceptions stay in `kyverno_policy_exception_info` until you delete them. Use `kyverno_policy_exception_expires_at` to detect expiry.
+- Every admission controller replica reports the same series. Use `max`, not `sum`, when you aggregate across replicas.
+- Kyverno skips exceptions in namespaces that you exclude with `metricsConfig.namespaces`.
+- Kyverno registers the metrics only when policy exceptions are enabled and metrics export is enabled. Otherwise no `kyverno_policy_exception_` series exist.
+- The metrics are exported by default. You can change them with `metricsExposure` in the Helm chart.
+- Cardinality is proportional to the number of exception and policy reference pairs.
+- At startup, Kyverno checks once whether the cluster serves the `PolicyException` API. If the API is missing or the check fails or times out, the metrics stay disabled until you restart the admission controller pod. Check the admission controller log for the discovery message.
+
+#### Use cases
+
+- The cluster admin wants an inventory of the policy exceptions in the cluster without scripting `kubectl`.
+- The cluster admin wants to alert on exceptions that have expired or are about to expire.
+- The cluster admin wants to know which exceptions cover a given policy.
+
+#### Useful queries
+
+- Listing the exceptions that have expired:<br>
+  `max by (exception_namespace, exception_name) (kyverno_policy_exception_expires_at) < time()`
+
+- Listing the exceptions that expire within seven days:<br>
+  `max by (exception_namespace, exception_name) (kyverno_policy_exception_expires_at) - time() < 7 * 86400`
+
+- Listing the exceptions that cover a policy:<br>
+  `max by (exception_namespace, exception_name) (kyverno_policy_exception_info{policy_kind="ValidatingPolicy", policy_name="require-labels"})`
+
+---
+
 ## Other Metrics
 
 ### Client Queries
