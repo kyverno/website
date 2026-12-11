@@ -587,10 +587,10 @@ Update Helm repositories.
 helm repo update
 ```
 
-Install Kyverno and the kube-prometheus-stack Helm chart.
+Install Kyverno (with secure metrics enabled) and the kube-prometheus-stack Helm chart.
 
 ```sh
-helm install kyverno kyverno/kyverno --namespace kyverno --create-namespace
+helm install kyverno kyverno/kyverno --namespace kyverno --create-namespace --set admissionController.metering.secure=true
 helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace
 
 kubectl -n monitoring get po -l "release"
