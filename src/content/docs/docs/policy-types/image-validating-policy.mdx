@@ -134,11 +134,11 @@ spec:
               -----END CERTIFICATE-----
             expression: variables.cm.data.certChain # CEL expression resolving to certificate
 
-        source: # Optional metadata to constrain image source (optional)
-          repository: 'ghcr.io/myorg/myimage' # Limit to specific image repo
-          PullSecrets: # Kubernetes secrets used to access the registry
+        source: # Where to fetch signatures and attestations when not stored next to the image (optional)
+          repository: 'ghcr.io/myorg/signatures' # Repository to pull signatures and attestations from instead of the image's own repository
+          PullSecrets: # Kubernetes secrets used to access the signature repository
             - name: my-registry-secret
-          tagPrefix: 'v1.' # Restrict verification to images starting with this tag
+          tagPrefix: 'sig-' # Prefix of the signature and attestation tags (tag-based discovery)
 
         tuf:
           root:
@@ -149,6 +149,142 @@ spec:
 
   # ...
 ```
+
+**Cosign `source` examples:**
+
+Use `source` when signatures or attestations are stored outside the image's own repository or under a custom tag prefix.
+
+1. **Signatures in a separate repository on the same registry:**
+
+   Sign and push the signature to a dedicated repository on the same registry:
+
+   ```bash
+   COSIGN_REPOSITORY=ghcr.io/myorg/signatures cosign sign --key cosign.key ghcr.io/myorg/myapp:v1.0.0
+   ```
+
+   Configure `source.repository` in the policy:
+
+   ```yaml
+   apiVersion: policies.kyverno.io/v1
+   kind: ImageValidatingPolicy
+   metadata:
+     name: verify-separate-repo-same-registry
+   spec:
+     matchConstraints:
+       resourceRules:
+         - apiGroups: [""]
+           apiVersions: ["v1"]
+           operations: ["CREATE", "UPDATE"]
+           resources: ["pods"]
+     images:
+       - name: appImages
+         expression: "object.spec.containers.map(c, c.image)"
+     attestors:
+       - name: cosign
+         cosign:
+           key:
+             data: |
+               -----BEGIN PUBLIC KEY-----
+               ...
+               -----END PUBLIC KEY-----
+           source:
+             repository: ghcr.io/myorg/signatures
+     validations:
+       - expression: >-
+           images.appImages.all(image,
+             verifyImageSignatures(image, [attestors.cosign]) > 0
+           )
+         message: "Image signature verification failed"
+   ```
+
+2. **Signatures on a different registry with a dedicated pull secret:**
+
+   Sign and push the signature to a different registry:
+
+   ```bash
+   COSIGN_REPOSITORY=docker.io/myorg/signatures cosign sign --key cosign.key ghcr.io/myorg/myapp:v1.0.0
+   ```
+
+   Configure `source.repository` and `source.PullSecrets` so Kyverno can authenticate to the signature registry:
+
+   ```yaml
+   apiVersion: policies.kyverno.io/v1
+   kind: ImageValidatingPolicy
+   metadata:
+     name: verify-different-registry-with-secret
+   spec:
+     matchConstraints:
+       resourceRules:
+         - apiGroups: [""]
+           apiVersions: ["v1"]
+           operations: ["CREATE", "UPDATE"]
+           resources: ["pods"]
+     images:
+       - name: appImages
+         expression: "object.spec.containers.map(c, c.image)"
+     attestors:
+       - name: cosign
+         cosign:
+           key:
+             data: |
+               -----BEGIN PUBLIC KEY-----
+               ...
+               -----END PUBLIC KEY-----
+           source:
+             repository: docker.io/myorg/signatures
+             PullSecrets:
+               - name: signature-registry-secret
+     validations:
+       - expression: >-
+           images.appImages.all(image,
+             verifyImageSignatures(image, [attestors.cosign]) > 0
+           )
+         message: "Image signature verification failed"
+   ```
+
+3. **Signatures pushed with a custom tag prefix (`tagPrefix`):**
+
+   When signatures are stored using a custom tag prefix instead of the default `sha256-` prefix (for example, `sig-sha256-<digest>.sig`):
+
+   ```bash
+cosign sign --key cosign.key --attachment-tag-prefix sig- ghcr.io/myorg/myapp:v1.0.0
+   ```
+
+   Configure `source.tagPrefix` to match the tag prefix used for tag-based discovery:
+
+   ```yaml
+   apiVersion: policies.kyverno.io/v1
+   kind: ImageValidatingPolicy
+   metadata:
+     name: verify-custom-tag-prefix
+   spec:
+     matchConstraints:
+       resourceRules:
+         - apiGroups: [""]
+           apiVersions: ["v1"]
+           operations: ["CREATE", "UPDATE"]
+           resources: ["pods"]
+     images:
+       - name: appImages
+         expression: "object.spec.containers.map(c, c.image)"
+     attestors:
+       - name: cosign
+         cosign:
+           key:
+             data: |
+               -----BEGIN PUBLIC KEY-----
+               ...
+               -----END PUBLIC KEY-----
+           source:
+             tagPrefix: "sig-"
+     validations:
+       - expression: >-
+           images.appImages.all(image,
+             verifyImageSignatures(image, [attestors.cosign]) > 0
+           )
+         message: "Image signature verification failed"
+   ```
+
 
 **Notary attestors:** These use certificates and optional Time Stamp Authority (TSA) certificates for image signature verification.
 
