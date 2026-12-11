@@ -620,7 +620,7 @@ spec:
       tlsConfig:
         ca:
           secret:
-            name: kyverno-svc.kyverno.svc.kyverno-tls-ca
+            name: kyverno-admission-controller.kyverno.metering.kyverno-tls-ca
             key: tls.crt
   namespaceSelector:
     matchNames:
@@ -631,7 +631,7 @@ spec:
 ```
 
 :::note[Note]
-Prometheus Operator resolves `tlsConfig.ca.secret` in the `ServiceMonitor`'s namespace (`monitoring`). Because Kyverno creates `kyverno-svc.kyverno.svc.kyverno-tls-ca` in the `kyverno` namespace, copy or sync that CA Secret into `monitoring` (or create the `ServiceMonitor` in `kyverno`) when scraping metrics over HTTPS.
+Prometheus Operator resolves `tlsConfig.ca.secret` in the `ServiceMonitor`'s namespace (`monitoring`). Because Kyverno creates `kyverno-admission-controller.kyverno.metering.kyverno-tls-ca` in the `kyverno` namespace, copy or sync that CA Secret into `monitoring` (or create the `ServiceMonitor` in `kyverno`) when scraping metrics over HTTPS.
 :::
 
 Add the appropriate labels.
