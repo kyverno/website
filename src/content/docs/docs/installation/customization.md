@@ -115,7 +115,7 @@ When you change `tlsKeyAlgorithm` on an existing Kyverno installation, Kyverno p
 If the current certificates are already close to expiry when `tlsKeyAlgorithm` is changed, Kyverno renews them with the old key first before starting the migration.
 
 :::note[Note]
-Any external component that pins the Kyverno CA bundle (for example, a metrics scraper or webhook client) must be updated to use the updated CA bundle so it trusts the new CA before the serving certificate rotates.
+Any external component that pins the Kyverno CA bundle (for example, a webhook client) must be updated to use the updated CA bundle so it trusts the new CA before the serving certificate rotates. The metrics endpoint is not part of this migration: its CA keeps the stored key, so a metrics scraper that pins that CA has nothing to update when the key algorithm changes.
 :::
 
 #### Custom certificates
