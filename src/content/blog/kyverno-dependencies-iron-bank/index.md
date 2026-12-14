@@ -34,7 +34,7 @@ The report doesn't cite a CVE, a CISA Known Exploited Vulnerabilities (KEV) entr
 
 The report also warns that a malicious update could arrive through a routine dependency update. Go limits that risk but doesn't remove it. `go.mod` pins each module version, and `go.sum` records its content hash, which Go checks against the public [Go checksum database](https://sum.golang.org). A published version can't change, and a new version enters a Kyverno build only when a maintainer reviews and merges a pull request. Review is the control, so fewer dependencies means less to review.
 
-Each Kyverno release publishes a CycloneDX software bill of materials (SBOM) for every binary, generated from the Go module graph. You can also list the modules in any Kyverno binary yourself, as shown in [What you should do](#what-you-should-do).
+Each Kyverno release publishes a CycloneDX software bill of materials (SBOM) for every binary, generated from the Go module graph. You can also list the modules in any Kyverno binary yourself, as shown in the "What you should do" section.
 
 ## What we changed
 
@@ -48,14 +48,14 @@ Kyverno 1.19 reaches these modules through several legacy code paths that 1.20 r
 
 The following table shows the number of flagged modules in each Kyverno binary.
 
-| Binary | 1.19.2 | 1.20.0 | 1.20.1 |
-|---|---|---|---|
-| Admission controller | 13 | 13 | 0 |
-| Reports controller | 13 | 13 | 0 |
-| Background controller | 13 | 0 | 0 |
-| Cleanup controller | 13 | 0 | 0 |
-| Init container | 13 | 0 | 0 |
-| CLI | 13 | 13 | 0 |
+| Binary                | 1.19.2 | 1.20.0 | 1.20.1 |
+| --------------------- | ------ | ------ | ------ |
+| Admission controller  | 13     | 13     | 0      |
+| Reports controller    | 13     | 13     | 0      |
+| Background controller | 13     | 0      | 0      |
+| Cleanup controller    | 13     | 0      | 0      |
+| Init container        | 13     | 0      | 0      |
+| CLI                   | 13     | 13     | 0      |
 
 In 1.20.0, the background controller, cleanup controller, and init container no longer contained these modules, because that release removed legacy code paths. This matches the report, which lists only the admission controller and reports controller for Big Bang 4.2.0.
 
@@ -77,12 +77,12 @@ Removing these modules is part of ongoing work to link only what each binary nee
 
 The following table shows the number of Go modules linked into each binary. To reproduce a count, run `go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./cmd/<binary> | sort -u | wc -l` in the Kyverno repository.
 
-| Binary | 1.19.2 | 1.20.0 | `main` | Change since 1.19.2 |
-|---|---|---|---|---|
-| Admission controller | 334 | 287 | 253 | -24% |
-| Reports controller | 331 | 285 | 251 | -24% |
-| Background controller | 331 | 207 | 207 | -37% |
-| Cleanup controller | 332 | 208 | 208 | -37% |
+| Binary                | 1.19.2 | 1.20.0 | `main` | Change since 1.19.2 |
+| --------------------- | ------ | ------ | ------ | ------------------- |
+| Admission controller  | 334    | 287    | 253    | -24%                |
+| Reports controller    | 331    | 285    | 251    | -24%                |
+| Background controller | 331    | 207    | 207    | -37%                |
+| Cleanup controller    | 332    | 208    | 208    | -37%                |
 
 Across the project, `go.mod` went from 410 required modules in 1.19.2 to 339 on `main`, a drop of 17%.
 
@@ -100,7 +100,7 @@ The project also uses the following controls:
 
 ## Options for regulated environments
 
-The Kyverno community supports the latest minor release and fixes issues on its release branches. If you run Kyverno in regulated environments, such as the U.S. public sector, consider a distribution from one of the vendors listed on the [Kyverno support page](/support).
+The Kyverno community supports the latest minor release and fixes issues on its release branches. If you run Kyverno in regulated environments, such as the U.S. public sector, consider a distribution from one of the vendors listed on the [Kyverno support page](https://kyverno.io/support/).
 
 Commercial distributions typically offer:
 
