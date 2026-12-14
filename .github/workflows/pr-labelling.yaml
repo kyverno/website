@@ -20,7 +20,7 @@ jobs:
       issues: write
       checks: read
       actions: read
-    uses: kyverno/assistant/.github/workflows/pr-management.yml@923ea7a4d2c3e658ace635bab8928091c07bf229
+    uses: kyverno/assistant/.github/workflows/pr-management.yml@17e3b025a6d928d6ca5d0c276f20624a9930fb0f
     with:
       mode: labels
       dry-run: 'false'
