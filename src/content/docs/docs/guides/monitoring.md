@@ -622,6 +622,7 @@ spec:
           secret:
             name: kyverno-admission-controller.kyverno.metering.kyverno-tls-ca
             key: tls.crt
+        serverName: kyverno-svc.kyverno.svc
   namespaceSelector:
     matchNames:
       - kyverno
@@ -632,6 +633,8 @@ spec:
 
 :::note[Note]
 Prometheus Operator resolves `tlsConfig.ca.secret` in the `ServiceMonitor`'s namespace (`monitoring`). Because Kyverno creates `kyverno-admission-controller.kyverno.metering.kyverno-tls-ca` in the `kyverno` namespace, copy or sync that CA Secret into `monitoring` (or create the `ServiceMonitor` in `kyverno`) when scraping metrics over HTTPS.
+
+`serverName: kyverno-svc.kyverno.svc` is also required when Prometheus scrapes pod IPs directly, because Kyverno issues the metrics certificate for the webhook Service DNS names (`kyverno-svc`, `kyverno-svc.kyverno`, `kyverno-svc.kyverno.svc`) without IP SANs unless `--metricsServerIP` is configured.
 :::
 
 Add the appropriate labels.
