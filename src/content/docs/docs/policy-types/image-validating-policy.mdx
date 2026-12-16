@@ -671,10 +671,11 @@ kubectl create secret docker-registry signature-registry-secret \
   -n kyverno
 ```
 
-Sign the image with cosign authenticated to both registries, with `COSIGN_REPOSITORY` pointing at the signature repository:
+Sign the image with cosign authenticated to the source image registry and the signature repository (the source login is only needed if the image is private), with `COSIGN_REPOSITORY` pointing at the signature repository:
 
 ```bash
 cosign login registry.example.com --username=<user> --password=<token>
+cosign login ghcr.io --username=<ghcr-user> --password=<ghcr-token>
 COSIGN_REPOSITORY=registry.example.com/signatures cosign sign --key cosign.key ghcr.io/myorg/myimage@sha256:<digest>
 ```
 
