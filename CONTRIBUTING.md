@@ -53,6 +53,10 @@ If you are new to the git contribution flow or GitHub in general, please see the
 
 First time contributing to open source? Don't worry, maintainers and community members are happy to help guide you through the contribution process.
 
+#### Linked issue requirement
+
+Every PR must close an open issue that is out of triage. Add `Closes #1234` (or `Fixes` or `Resolves`) to the PR description, or link the issue from the **Development** section of the PR sidebar. New issues get the `triage` label; a PR that links an issue with a `triage` or `triage:*` label is closed automatically. Ask a maintainer to triage the issue before you open a PR. The `PR linked issue` check enforces this.
+
 #### Pull request automation
 
 PR automation uses the shared action maintained in
