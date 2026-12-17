@@ -90,6 +90,14 @@ Use [Namespace selectors](/docs/installation/customization#namespace-selectors) 
 
 7. Check the same ConfigMap and ensure that the user/principal or group responsible for submission of your resource is not being excluded. Check the `excludeGroups` and `excludeUsernames` and others if they exist.
 
+### A CEL policy is not applied after a restart
+
+Before serving admission requests, the admission controller prepares existing CEL policies. If shutdown is requested during this warm-up, the controller stops startup. An error reconciling a single policy, however, does not prevent the controller from starting.
+
+Check the admission controller logs for `warm-up completed`. The `reconcileErrors` field counts errors returned during reconciliation. A count of zero does not mean every policy compiled successfully. For example, a `ValidatingPolicy` can fail compilation without triggering an automatic retry.
+
+Inspect the affected policy's status and the controller logs for compilation errors. Correct any invalid CEL expressions, reapply the policy, and test it with a matching resource.
+
 ## Kyverno consumes a lot of resources or I see OOMKills
 
 **Symptom**: Kyverno is using too much memory or CPU. How can I understand what is causing this?
