@@ -7,13 +7,14 @@ subjects:
   - Pod
 tags:
   - Confidential Computing
+version: 1.17.0
 description: 'Injects the CoCo initdata annotation into pods with the label ''coco=enabled'' and reference to an initdata ConfigMap. Retrieves initdata from the specified ConfigMap and injects it as the ''io.katacontainers.config.runtime.cc_init_data'' annotation.'
 createdAt: "2026-04-09T07:23:52.000Z"
 ---
 
 ## Policy Definition
 
-<a href="https://github.com/kyverno/policies/raw/main/other-mpol/inject-coco-initdata/inject-coco-initdata.yaml" target="-blank">/other-mpol/inject-coco-initdata/inject-coco-initdata.yaml</a>
+<a href="https://github.com/kyverno/policies/raw/main/other-mpol/inject-coco-initdata/inject-coco-initdata.yaml" target="_blank" rel="noopener noreferrer">/other-mpol/inject-coco-initdata/inject-coco-initdata.yaml</a>
 
 ```yaml
 apiVersion: policies.kyverno.io/v1
@@ -24,6 +25,7 @@ metadata:
     policies.kyverno.io/description: Injects the CoCo initdata annotation into pods with the label 'coco=enabled' and reference to an initdata ConfigMap. Retrieves initdata from the specified ConfigMap and injects it as the 'io.katacontainers.config.runtime.cc_init_data' annotation.
     policies.kyverno.io/severity: medium
     policies.kyverno.io/subject: Pod
+    policies.kyverno.io/minversion: 1.17.0
     policies.kyverno.io/title: Inject CoCo InitData Annotation
   name: inject-coco-initdata
 spec:
