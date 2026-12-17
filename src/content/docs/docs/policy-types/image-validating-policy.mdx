@@ -94,6 +94,9 @@ spec:
               issuer: 'https://token.actions.githubusercontent.com'
               subjectRegExp: ".*github\\.com/.*/.*/.github/workflows/.*" # Optional regex for subject matching
               issuerRegExp: "https://token\\.actions\\.githubusercontent\\.com" # Optional regex for issuer matching
+          additionalExtensions: # Optional Fulcio certificate extensions the signing certificate must carry, by name or OID
+            sourceRepositoryURI: 'https://github.com/myorg/myrepo'
+            runnerEnvironment: 'github-hosted'
           trustedRoot:
             expression: variables.githubTrustedRoot # CEL expression resolving to trusted root JSON
           roots:
@@ -565,6 +568,72 @@ attestations["cosign-attes"]
 ```
 
 Alternatively, prefer using camelCase or snake_case to avoid parsing issues in CEL expressions.
+:::
+
+### Pinning Fulcio Certificate Extensions
+
+Keyless signing certificates issued by Fulcio carry extensions describing the build that requested them: the source repository, the workflow or build configuration, the runner and the trigger. `identities` matches the certificate subject and issuer; `additionalExtensions` additionally requires the certificate to carry the listed extensions with exactly the given values. Each key can be the extension's friendly name or its OID.
+
+| Name                                  | OID                      | Example value                                                                     |
+| ------------------------------------- | ------------------------ | --------------------------------------------------------------------------------- |
+| `buildSignerURI`                      | `1.3.6.1.4.1.57264.1.9`  | `https://github.com/myorg/myrepo/.github/workflows/release.yaml@refs/tags/v1.0.0` |
+| `buildSignerDigest`                   | `1.3.6.1.4.1.57264.1.10` | commit SHA of the workflow file                                                   |
+| `runnerEnvironment`                   | `1.3.6.1.4.1.57264.1.11` | `github-hosted`, `self-hosted`                                                    |
+| `sourceRepositoryURI`                 | `1.3.6.1.4.1.57264.1.12` | `https://github.com/myorg/myrepo`                                                 |
+| `sourceRepositoryDigest`              | `1.3.6.1.4.1.57264.1.13` | commit SHA of the source checkout                                                 |
+| `sourceRepositoryRef`                 | `1.3.6.1.4.1.57264.1.14` | `refs/heads/main`, `refs/tags/v1.0.0`                                             |
+| `sourceRepositoryIdentifier`          | `1.3.6.1.4.1.57264.1.15` | repository ID                                                                     |
+| `sourceRepositoryOwnerURI`            | `1.3.6.1.4.1.57264.1.16` | `https://github.com/myorg`                                                        |
+| `sourceRepositoryOwnerIdentifier`     | `1.3.6.1.4.1.57264.1.17` | owner ID                                                                          |
+| `buildConfigURI`                      | `1.3.6.1.4.1.57264.1.18` | `https://github.com/myorg/myrepo/.github/workflows/release.yaml@refs/tags/v1.0.0` |
+| `buildConfigDigest`                   | `1.3.6.1.4.1.57264.1.19` | commit SHA of the build configuration                                             |
+| `buildTrigger`                        | `1.3.6.1.4.1.57264.1.20` | `push`, `workflow_dispatch`, `release`                                            |
+| `runInvocationURI`                    | `1.3.6.1.4.1.57264.1.21` | `https://github.com/myorg/myrepo/actions/runs/123/attempts/1`                     |
+| `sourceRepositoryVisibilityAtSigning` | `1.3.6.1.4.1.57264.1.22` | `public`, `private`                                                               |
+
+The deprecated Fulcio v1 GitHub extensions `githubWorkflowTrigger`, `githubWorkflowSha`, `githubWorkflowName`, `githubWorkflowRepository` and `githubWorkflowRef` (OIDs `1.3.6.1.4.1.57264.1.2` to `.1.6`) are also accepted. The OIDC issuer (`1.3.6.1.4.1.57264.1.1` and `1.3.6.1.4.1.57264.1.8`) is not an `additionalExtensions` key: set it through `identities.issuer` or `identities.issuerRegExp`.
+
+Values are compared exactly; a signature whose certificate lacks a listed extension or carries a different value is not counted as verified, and the failure message names the extension with the expected and actual values. A Fulcio v2 key with an empty value is rejected when the policy is evaluated. The same extension given twice, once by name and once by OID, must have the same value.
+
+The policy below admits images only when they were signed by a push build of `myorg/myrepo` running on a GitHub-hosted runner:
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: require-github-hosted-push-build
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: ['v1']
+        resources: ['pods']
+        operations: ['CREATE', 'UPDATE']
+  matchImageReferences:
+    - glob: 'ghcr.io/myorg/*'
+  attestors:
+    - name: github
+      cosign:
+        keyless:
+          identities:
+            - subjectRegExp: '^https://github.com/myorg/myrepo/\.github/workflows/.+@refs/heads/main$'
+              issuer: 'https://token.actions.githubusercontent.com'
+          additionalExtensions:
+            sourceRepositoryURI: 'https://github.com/myorg/myrepo'
+            runnerEnvironment: 'github-hosted'
+            buildTrigger: 'push'
+        ctlog:
+          url: 'https://rekor.sigstore.dev'
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.github])).all(e, e > 0)
+      message: 'Image must be signed by a GitHub-hosted push build of myorg/myrepo'
+```
+
+:::note[Note]
+Fulcio v2 extensions (`1.3.6.1.4.1.57264.1.9` through `1.3.6.1.4.1.57264.1.22`) are supported in `additionalExtensions` from Kyverno 1.20.1. Earlier releases accept only the deprecated v1 GitHub extensions.
 :::
 
 ### Cosign Key-based Verification
