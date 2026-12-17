@@ -628,6 +628,7 @@ spec:
       - kyverno
   selector:
     matchLabels:
+      app.kubernetes.io/component: admission-controller
       app.kubernetes.io/instance: kyverno
 ```
 

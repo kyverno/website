@@ -834,11 +834,15 @@ The JMESPath hash filters have direct equivalents in the CEL [Hash library](/doc
 JMESPath (`ClusterPolicy`):
 
 ```yaml
-mutate:
-  patchStrategicMerge:
-    metadata:
-      annotations:
-        image-sha256: '{{ sha256(request.object.spec.template.spec.containers[0].image) }}'
+validate:
+  failureAction: Enforce
+  message: Expected SHA-256 hash of the image name.
+  deny:
+    conditions:
+      any:
+        - key: "{{ sha256('{{ request.object.spec.template.spec.containers[0].image }}') }}"
+          operator: NotEquals
+          value: '28327d2d1d8875964c0e44e38f1f7e86c329f8be9e1bb5857c7f9a0ea4f6707b'
 ```
 
 CEL (`ValidatingPolicy`):
