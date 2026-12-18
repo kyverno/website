@@ -246,7 +246,15 @@ A ValidatingPolicy can verify signatures and attestations on any OCI artifact th
 
 The functions work as they do in an ImageValidatingPolicy, with these differences:
 
+- `ref` is an image reference such as `registry.example/model:v1`, not a URI. A reference that contains a scheme, such as `oci://`, is rejected.
 - `attestors` is a list of attestors written inline. Each attestor uses the same fields as an entry in the ImageValidatingPolicy `attestors` field, such as `cosign.keyless`, `cosign.key.kms`, `cosign.ctlog`, or `notary.certs`. Unknown fields are rejected.
+- Because an expression computes inline attestors, a field can be empty for some requests. To keep an empty field from accepting any signer, each inline attestor must be complete:
+  - It sets exactly one of `cosign` or `notary`.
+  - A `cosign` attestor sets exactly one of `key`, `keyless`, or `certificate`.
+  - A `key` sets `data` or `kms`.
+  - Each keyless identity sets `issuer` or `issuerRegExp`, and `subject` or `subjectRegExp`. To accept every subject, set `subjectRegExp: ".*"` explicitly.
+  - A `certificate` sets `cert.value`, and a `notary` attestor sets `certs.value`.
+  - It doesn't set an `expression` field. Compute the value in the CEL expression instead.
 - `attestationType` is the attestation type, not the name of an `attestations` entry:
   - For Cosign attestors, use the in-toto predicate type, such as `https://slsa.dev/provenance/v1`.
   - For Notary attestors, use the OCI referrer artifact type, such as `application/vnd.cyclonedx+json`.
@@ -258,7 +266,9 @@ CEL requires the values in a map literal to share a type. To add a `name` to an 
 
 ### Example: verify model provenance per team
 
-In this example, each team publishes models from its own GitHub repository. The policy reads the trusted repository from a namespace label, so one policy serves every team. A model that another team's workflow signed fails in `team-a`, and onboarding a team only requires labeling its namespace:
+In this example, each team publishes models from its own GitHub repository. The policy reads the trusted repository from a namespace label, so one policy serves every team. A model that another team's workflow signed fails in `team-a`, and onboarding a team only requires labeling its namespace.
+
+KServe `storageUri` values use the `oci://`, `oci+native://`, and `oci+fetch://` schemes, so the policy removes whichever scheme is present before it passes the reference to the functions:
 
 ```yaml
 apiVersion: policies.kyverno.io/v1
@@ -275,10 +285,12 @@ spec:
         operations: ['CREATE', 'UPDATE']
   matchConditions:
     - name: oci-model
-      expression: object.spec.predictor.model.storageUri.startsWith("oci://")
+      expression: object.spec.predictor.model.storageUri.matches("^oci(\\+[a-z]+)?://")
   variables:
+    - name: uri
+      expression: object.spec.predictor.model.storageUri
     - name: model
-      expression: object.spec.predictor.model.storageUri.substring(6)
+      expression: variables.uri.substring(variables.uri.indexOf("://") + 3)
     - name: repo
       expression: namespaceObject.metadata.labels[?"ml.example.com/source-repo"].orValue("")
     - name: attestors
@@ -300,6 +312,53 @@ spec:
 ```
 
 Pin keyless identities to the workflows you trust. A `subjectRegExp` of `.*` accepts a signature from any GitHub Actions workflow, including one in a repository that anyone can create.
+
+### Verify a digest, not a tag
+
+A ValidatingPolicy doesn't change the resource, so a tag in the reference stays in place. The inference service resolves the tag again when it pulls the model, and a background scan resolves it again later, so both can read a different artifact than the one that admission verified. To close that gap, either require a digest in the ValidatingPolicy:
+
+```yaml
+validations:
+  - expression: variables.model.contains("@sha256:")
+    message: OCI model references must be pinned to a digest
+```
+
+Or pair the ValidatingPolicy with a [MutatingPolicy](/docs/policy-types/mutating-policy/) that replaces the tag with its digest. Mutating admission runs before validating admission, so the ValidatingPolicy verifies the digest that the mutation wrote:
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: pin-model-digest
+spec:
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['serving.kserve.io']
+        apiVersions: ['v1beta1']
+        resources: ['inferenceservices']
+        operations: ['CREATE', 'UPDATE']
+  matchConditions:
+    - name: tagged-oci-model
+      expression: >-
+        object.spec.predictor.model.storageUri.matches("^oci(\\+[a-z]+)?://") &&
+        !object.spec.predictor.model.storageUri.contains("@")
+  variables:
+    - name: uri
+      expression: object.spec.predictor.model.storageUri
+    - name: scheme
+      expression: variables.uri.substring(0, variables.uri.indexOf("://") + 3)
+    - name: ref
+      expression: variables.uri.substring(variables.uri.indexOf("://") + 3)
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >-
+          [JSONPatch{
+            op: "replace",
+            path: "/spec/predictor/model/storageUri",
+            value: variables.scheme + image.getMetadata(variables.ref).resolvedImage
+          }]
+```
 
 ### Credentials and caching
 
