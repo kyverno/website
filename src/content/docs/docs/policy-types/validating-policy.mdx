@@ -308,7 +308,7 @@ Pin keyless identities to the workflows you trust. A `subjectRegExp` of `.*` acc
 
 ### Limitations
 
-- Verification results don't appear in policy reports the way ImageValidatingPolicy results do.
+- Verification results don't appear in policy reports or in Kyverno CLI decision traces (`kyverno apply --explain`) the way ImageValidatingPolicy results do.
 - Artifacts whose config isn't a JSON image config can't be loaded.
 - Verification failure details aren't added to validation messages. Use `messageExpression` to explain which artifact failed.
 - Model signatures in the OpenSSF model signing format aren't verified natively.
