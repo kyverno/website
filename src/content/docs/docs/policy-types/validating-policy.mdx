@@ -249,7 +249,7 @@ The functions work as they do in an ImageValidatingPolicy, with these difference
   - For Cosign attestors, use the in-toto predicate type, such as `https://slsa.dev/provenance/v1`.
   - For Notary attestors, use the OCI referrer artifact type, such as `application/vnd.cyclonedx+json`.
   - One call can't mix Cosign and Notary attestors.
-- `extractPayload` returns the attestation that `verifyAttestationSignatures` verified for the same reference earlier in the evaluation. Call `verifyAttestationSignatures` first, so that the policy reads only a verified payload.
+- `extractPayload` returns only a payload that `verifyAttestationSignatures` verified for the same reference and attestation type earlier in the same evaluation. If that type wasn't verified for the reference, `extractPayload` looks for a verified in-toto attestation, finds none, and returns an error, so the expression fails. To deny with a clear message instead of an evaluation error, guard the call with `verifyAttestationSignatures(...) > 0`, as the following example does.
 - PolicyException expressions can't call these functions.
 
 CEL requires the values in a map literal to share a type. To add a `name` to an inline attestor, wrap the values in `dyn()`, for example `{"name": dyn("github"), "cosign": dyn({...})}`.
