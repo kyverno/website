@@ -134,6 +134,10 @@ export const supportLinks = [
     text: 'InfraCloud',
   },
   {
+    href: 'https://www.oreonit.com/kubernetes-consulting-services/',
+    text: 'Oreon IT',
+  },
+  {
     href: 'https://learn.kodekloud.com/courses?search=kyverno',
     text: 'Kodekloud',
   },
