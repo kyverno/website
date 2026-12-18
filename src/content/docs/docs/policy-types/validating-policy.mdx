@@ -251,7 +251,7 @@ The functions work as they do in an ImageValidatingPolicy, with these difference
 - Because an expression computes inline attestors, a field can be empty for some requests. To keep an empty field from accepting any signer, each inline attestor must be complete:
   - It sets exactly one of `cosign` or `notary`.
   - A `cosign` attestor sets exactly one of `key`, `keyless`, or `certificate`.
-  - A `key` sets `data` or `kms`.
+  - A `key` sets exactly one of `data` or `kms`.
   - A `keyless` attestor sets one or more identities.
   - Each keyless identity sets `issuer` or `issuerRegExp`, and `subject` or `subjectRegExp`. To accept every subject, set `subjectRegExp: ".*"` explicitly.
   - A `certificate` sets `cert.value`, and a `notary` attestor sets `certs.value`.
@@ -320,7 +320,8 @@ A ValidatingPolicy doesn't change the resource, so a tag in the reference stays 
 
 ```yaml
 validations:
-  - expression: variables.model.contains("@sha256:")
+  - expression: >-
+      isImage(variables.model) && parseImageReference(variables.model).containsDigest()
     message: OCI model references must be pinned to a digest
 ```
 
