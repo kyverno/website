@@ -231,7 +231,7 @@ A Kyverno Engine SDK is planned for a subsequent release.
 
 ## Verifying OCI artifacts
 
-A ValidatingPolicy can verify signatures and attestations on any OCI artifact that an expression can read, such as an AI model that an inference service references, a dataset that a training job references, or a build output that a deployment gate references. Use an [ImageValidatingPolicy](/docs/policy-types/image-validating-policy/) to verify container images in pod specs. Use a ValidatingPolicy when the artifact reference is somewhere else, or when the trusted signer depends on the resource, its namespace, or other data that an expression computes.
+A ValidatingPolicy can verify signatures and attestations on any OCI artifact that an expression can read, such as an AI model that an inference service references, a dataset that a training job references, or a build output that a deployment gate references. An [ImageValidatingPolicy](/docs/policy-types/image-validating-policy/) is the better fit when its fixed attestors cover your signers. It verifies images in pod specs by default, and its `images` field can extract references from custom resources too. Use a ValidatingPolicy when a keyless identity depends on the resource, its namespace, or other data that an expression computes, or when verification is one check among other validations in the same policy.
 
 ### Functions
 
