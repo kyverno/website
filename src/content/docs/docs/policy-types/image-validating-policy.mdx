@@ -656,7 +656,7 @@ To check the `amd64` platform image, replace `"arm64"` with `"amd64"` in both ex
 
 ### Turn on the automatic fallback
 
-The automatic fallback is off by default, so existing policies keep their results and latency. When it's on, it changes only results that would otherwise fail, because Kyverno checks the platform images only for an attestor that fails on the index digest. Each failed check of an index then verifies every platform image, so consider also turning on the negative cache with `--imageVerifyNegativeCacheTTL`, and allow for the extra registry calls in the webhook timeout.
+The automatic fallback is off by default, so existing policies keep their results and latency. When it's on, it changes only results that would otherwise fail, because Kyverno checks the platform images only for an attestor that fails on the index digest. Each failed check of an index then checks the platform images in parallel. Every platform image must verify, so Kyverno stops starting new checks after the first one fails, but a check of an index can still add a registry call and a verification for each platform image. Consider also turning on the negative cache with `--imageVerifyNegativeCacheTTL`, and allow for the extra registry calls in the webhook timeout.
 
 To turn the fallback on, set the `--enableMultiArchImageVerification=true` flag, or the `FLAG_ENABLE_MULTI_ARCH_IMAGE_VERIFICATION=true` environment variable, on the admission controller and the reports controller. For example, with the Helm chart:
 
