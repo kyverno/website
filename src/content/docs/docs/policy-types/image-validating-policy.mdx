@@ -605,7 +605,7 @@ If a policy checks only one platform, set `required: false`, as the `multiarch-s
 
 `extractPayload(image, attestation, arch)` returns the payload verified on the platform image that matches `arch`. It never returns a payload verified on a different platform. When `arch` matches more than one platform image, for example `arm` against `arm/v6` and `arm/v7`, `extractPayload` returns an error unless the index digest itself carries the attestation, so pass an `arch` that matches one platform, such as `linux/arm/v7`. For an in-toto attestation, `extractPayload` returns the in-toto statement, so the attestation document is under `.predicate`.
 
-This policy verifies the VEX attestation of the `arm64` platform image, and requires that the VEX document says the image isn't affected by `CVE-0000-00001`:
+This policy verifies the VEX attestation of the `arm64` platform image, and requires that the VEX document has a statement for `CVE-0000-00001` and that every such statement says the image isn't affected:
 
 ```yaml
 apiVersion: policies.kyverno.io/v1
@@ -646,6 +646,8 @@ spec:
       message: 'Failed to verify the vex attestation'
     - expression: >-
         images.containers.map(image,
+          extractPayload(image, attestations.vex, "arm64").predicate.statements.exists(s,
+            s.vulnerability.name == 'CVE-0000-00001') &&
           extractPayload(image, attestations.vex, "arm64").predicate.statements.all(s,
             s.vulnerability.name != 'CVE-0000-00001' || s.status == 'not_affected')
         ).all(e, e)
