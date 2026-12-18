@@ -242,6 +242,8 @@ A ValidatingPolicy can verify signatures and attestations on any OCI artifact th
 | `extractPayload(ref, attestationType)`                         | The decoded attestation payload.                              |
 | `getImageData(ref)`                                            | The artifact metadata.                                        |
 
+`verifyImageSignatures`, `verifyAttestationSignatures`, and `extractPayload` also take an optional last argument, `arch`, such as `linux/arm64`. For a multi-arch image index, a call with `arch` verifies the platform images that match it, and `extractPayload` returns that platform's payload.
+
 The functions work as they do in an ImageValidatingPolicy, with these differences:
 
 - `attestors` is a list of attestors written inline. Each attestor uses the same fields as an entry in the ImageValidatingPolicy `attestors` field, such as `cosign.keyless`, `cosign.key.kms`, `cosign.ctlog`, or `notary.certs`. Unknown fields are rejected.
