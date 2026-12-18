@@ -252,9 +252,10 @@ The functions work as they do in an ImageValidatingPolicy, with these difference
   - It sets exactly one of `cosign` or `notary`.
   - A `cosign` attestor sets exactly one of `key`, `keyless`, or `certificate`.
   - A `key` sets `data` or `kms`.
+  - A `keyless` attestor sets one or more identities.
   - Each keyless identity sets `issuer` or `issuerRegExp`, and `subject` or `subjectRegExp`. To accept every subject, set `subjectRegExp: ".*"` explicitly.
   - A `certificate` sets `cert.value`, and a `notary` attestor sets `certs.value`.
-  - It doesn't set an `expression` field. Compute the value in the CEL expression instead.
+  - It doesn't set an `expression` field, including in optional fields such as `notary.tsaCerts`, `cosign.certificate.certChain`, and `cosign.trustedRoot`. Compute the value in the CEL expression instead.
 - `attestationType` is the attestation type, not the name of an `attestations` entry:
   - For Cosign attestors, use the in-toto predicate type, such as `https://slsa.dev/provenance/v1`.
   - For Notary attestors, use the OCI referrer artifact type, such as `application/vnd.cyclonedx+json`.
@@ -356,7 +357,7 @@ spec:
           [JSONPatch{
             op: "replace",
             path: "/spec/predictor/model/storageUri",
-            value: variables.scheme + image.getMetadata(variables.ref).resolvedImage
+            value: variables.scheme + image.GetMetadata(variables.ref).resolvedImage
           }]
 ```
 
