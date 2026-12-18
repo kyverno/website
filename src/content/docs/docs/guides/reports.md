@@ -79,6 +79,8 @@ spec:
 
 Background scans run periodically; configure their interval using the [reports controller flags](/docs/installation/customization#container-flags). They are handled by the reports controller, not the background controller responsible for resource generation and mutation.
 
+Because background scans only perform validation and never mutate existing resources, [`mutateDigest` in an `ImageValidatingPolicy`](/docs/policy-types/image-validating-policy#validationconfigurations) does not rewrite image tags during background evaluation, whereas `verifyDigest` (enabled by default) still checks that matched images include a digest. Set `validationConfigurations.verifyDigest: false` or disable background scanning if existing cluster resources intentionally use mutable tags without digests.
+
 Policies relying on admission-only information, such as the requesting user's identity, must disable background evaluation:
 
 ```yaml
