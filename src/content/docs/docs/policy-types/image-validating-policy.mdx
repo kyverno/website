@@ -75,6 +75,9 @@ spec:
     - name: cm
       expression: >-
         resource.Get("v1", "configmaps", object.metadata.namespace, "keys")
+    - name: githubTrustedRoot
+      expression: >-
+        resource.Get("v1", "configmaps", object.metadata.namespace, "github-trusted-root").data["trusted_root.json"]
   attestors:
     - name: cosign # A unique name to identify this attestor
       cosign:
@@ -97,13 +100,13 @@ spec:
           additionalExtensions: # Optional Fulcio certificate extensions the signing certificate must carry, by name or OID
             sourceRepositoryURI: 'https://github.com/myorg/myrepo'
             runnerEnvironment: 'github-hosted'
-          trustedRoot:
-            expression: variables.githubTrustedRoot # CEL expression resolving to trusted root JSON
           roots:
             | # Roots is an optional set of PEM encoded trusted root certificates. If not provided, the system roots are used.
             -----BEGIN CERTIFICATE-----
             ...
             -----END CERTIFICATE-----
+        trustedRoot:
+          expression: variables.githubTrustedRoot # CEL expression resolving to trusted root JSON
 
         ctlog: # Transparency log settings (e.g., Rekor)
           url: 'https://rekor.sigstore.dev'
@@ -415,18 +418,18 @@ spec:
         resources: ['pods']
   matchImageReferences:
     - glob: ghcr.io/*
-      attestors:
-        - name: notary
-          notary:
-            certs:
-              value: |-
-                -----BEGIN CERTIFICATE-----
-                ...
-                -----END CERTIFICATE-----
-      attestations:
-        - name: sbom
-          referrer:
-            type: sbom/cyclone-dx
+  attestors:
+    - name: notary
+      notary:
+        certs:
+          value: |-
+            -----BEGIN CERTIFICATE-----
+            ...
+            -----END CERTIFICATE-----
+  attestations:
+    - name: sbom
+      referrer:
+        type: sbom/cyclone-dx
   validations:
     - expression: >-
         images.containers.map(image, verifyImageSignatures(image, [attestors.notary])).all(e, e > 0)
