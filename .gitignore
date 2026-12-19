@@ -60,4 +60,5 @@ deno.lock
 # Ignore all folders in public except assets
 public/*
 !public/assets/
+!public/favicon.svg
 resources/

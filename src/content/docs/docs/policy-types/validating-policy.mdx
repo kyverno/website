@@ -229,6 +229,92 @@ To evaluate JSON policies, use the [Kyverno CLI](/docs/subprojects/kyverno-cli).
 
 A Kyverno Engine SDK is planned for a subsequent release.
 
+## Verifying OCI artifacts
+
+A ValidatingPolicy can verify signatures and attestations on any OCI artifact that an expression can read, such as an AI model that an inference service references, a dataset that a training job references, or a build output that a deployment gate references. An [ImageValidatingPolicy](/docs/policy-types/image-validating-policy/) is the better fit when its fixed attestors cover your signers. It verifies images in pod specs by default, and its `images` field can extract references from custom resources too. Use a ValidatingPolicy when a keyless identity depends on the resource, its namespace, or other data that an expression computes, or when verification is one check among other validations in the same policy.
+
+### Functions
+
+| Function                                                       | Returns                                                       |
+| -------------------------------------------------------------- | ------------------------------------------------------------- |
+| `verifyImageSignatures(ref, attestors)`                        | The number of attestors that verified the artifact signature. |
+| `verifyAttestationSignatures(ref, attestationType, attestors)` | The number of attestors that verified the attestation.        |
+| `extractPayload(ref, attestationType)`                         | The decoded attestation payload.                              |
+| `getImageData(ref)`                                            | The artifact metadata.                                        |
+
+`verifyImageSignatures`, `verifyAttestationSignatures`, and `extractPayload` also take an optional last argument, `arch`, such as `linux/arm64`. For a multi-arch image index, a call with `arch` verifies the platform images that match it, and `extractPayload` returns that platform's payload.
+
+The functions work as they do in an ImageValidatingPolicy, with these differences:
+
+- `attestors` is a list of attestors written inline. Each attestor uses the same fields as an entry in the ImageValidatingPolicy `attestors` field, such as `cosign.keyless`, `cosign.key.kms`, `cosign.ctlog`, or `notary.certs`. Unknown fields are rejected.
+- `attestationType` is the attestation type, not the name of an `attestations` entry:
+  - For Cosign attestors, use the in-toto predicate type, such as `https://slsa.dev/provenance/v1`.
+  - For Notary attestors, use the OCI referrer artifact type, such as `application/vnd.cyclonedx+json`.
+  - One call can't mix Cosign and Notary attestors.
+- `extractPayload` returns only a payload that `verifyAttestationSignatures` verified for the same reference and attestation type earlier in the same evaluation. If that type wasn't verified for the reference, `extractPayload` looks for a verified in-toto attestation, finds none, and returns an error, so the expression fails. To deny with a clear message instead of an evaluation error, guard the call with `verifyAttestationSignatures(...) > 0`, as the following example does.
+- PolicyException expressions can't call these functions.
+
+CEL requires the values in a map literal to share a type. To add a `name` to an inline attestor, wrap the values in `dyn()`, for example `{"name": dyn("github"), "cosign": dyn({...})}`.
+
+### Example: verify model provenance per team
+
+In this example, each team publishes models from its own GitHub repository. The policy reads the trusted repository from a namespace label, so one policy serves every team. A model that another team's workflow signed fails in `team-a`, and onboarding a team only requires labeling its namespace:
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: verify-model-provenance
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['serving.kserve.io']
+        apiVersions: ['v1beta1']
+        resources: ['inferenceservices']
+        operations: ['CREATE', 'UPDATE']
+  matchConditions:
+    - name: oci-model
+      expression: object.spec.predictor.model.storageUri.startsWith("oci://")
+  variables:
+    - name: model
+      expression: object.spec.predictor.model.storageUri.substring(6)
+    - name: repo
+      expression: namespaceObject.metadata.labels[?"ml.example.com/source-repo"].orValue("")
+    - name: attestors
+      expression: >-
+        [{"cosign": {"keyless": {"identities": [{
+          "issuer": "https://token.actions.githubusercontent.com",
+          "subject": "https://github.com/" + variables.repo + "/.github/workflows/publish-model.yaml@refs/heads/main"
+        }]}}}]
+  validations:
+    - expression: variables.repo != ""
+      message: the namespace must set the ml.example.com/source-repo label
+    - expression: verifyImageSignatures(variables.model, variables.attestors) > 0
+      messageExpression: '"model " + variables.model + " must be signed by " + variables.repo'
+    - expression: >-
+        verifyAttestationSignatures(variables.model, "https://slsa.dev/provenance/v1", variables.attestors) > 0 &&
+        extractPayload(variables.model, "https://slsa.dev/provenance/v1").predicate.buildDefinition.externalParameters.workflow.repository
+          == "https://github.com/" + variables.repo
+      messageExpression: '"model " + variables.model + " needs SLSA provenance from " + variables.repo'
+```
+
+Pin keyless identities to the workflows you trust. A `subjectRegExp` of `.*` accepts a signature from any GitHub Actions workflow, including one in a repository that anyone can create.
+
+### Credentials and caching
+
+- Kyverno pulls artifacts with its global registry credentials, which you configure with flags such as `--imagePullSecrets` and the cloud credential helpers. In Kubernetes evaluation mode, it then tries the `imagePullSecrets` in the admitted resource's pod spec, read in the resource's namespace.
+- A policy can't choose the global credentials, and per-policy registry credentials aren't supported yet. As a result, a NamespacedValidatingPolicy can verify any artifact that Kyverno's global credentials can read.
+- Secrets that attestors reference, such as signature pull secrets, are read from the policy's namespace for a NamespacedValidatingPolicy. Such a policy can't reference secrets in another namespace.
+- Admission requests share the verification cache with ImageValidatingPolicies. Background scans verify without the cache.
+
+### Limitations
+
+- Verification results don't appear in policy reports or in Kyverno CLI decision traces (`kyverno apply --explain`) the way ImageValidatingPolicy results do.
+- Artifacts whose config isn't a JSON image config can't be loaded.
+- Verification failure details aren't added to validation messages. Use `messageExpression` to explain which artifact failed.
+- Model signatures in the OpenSSF model signing format aren't verified natively.
+
 ## Reporting Details in ValidatingPolicy
 
 When a ValidatingPolicy is evaluated, the results are recorded in PolicyReports. PolicyReports are standard Kubernetes custom resources that summarize the outcomes of policy evaluations, including whether resources passed or failed validation.
