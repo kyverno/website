@@ -302,7 +302,33 @@ spec:
 
 When verifying images or attestations stored in private Amazon ECR repositories (including with `verifyDigest` or `mutateDigest`), configure IRSA and a writable ECR credential cache directory for the Kyverno controllers that evaluate the policy:
 
-1. **Attach the IAM role to the controller ServiceAccounts:** Both the `admission-controller` (for admission checks) and the `reports-controller` (when background scanning or policy reports evaluate `ImageValidatingPolicy`) need the `eks.amazonaws.com/role-arn` ServiceAccount annotation so `AWS_ROLE_ARN` and `AWS_WEB_IDENTITY_TOKEN_FILE` are injected into their pods. Ensure pod service account token mounting remains enabled (`automountServiceAccountToken: true`, which is the default on the Helm Deployment specs).
+1. **Attach the IAM role to both controller ServiceAccounts and configure the trust policy:** Both `kyverno-admission-controller` (for admission checks) and `kyverno-reports-controller` (when background scanning or policy reports evaluate `ImageValidatingPolicy`) need the `eks.amazonaws.com/role-arn` ServiceAccount annotation so `AWS_ROLE_ARN` and `AWS_WEB_IDENTITY_TOKEN_FILE` are injected into their pods. Ensure pod service account token mounting remains enabled (`automountServiceAccountToken: true`, which is the default on the Helm Deployment specs).
+
+   In the IAM role trust policy for your EKS OIDC provider, allow both controller ServiceAccount subjects (`system:serviceaccount:kyverno:kyverno-admission-controller` and `system:serviceaccount:kyverno:kyverno-reports-controller`):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::<account-id>:oidc-provider/oidc.eks.<region>.amazonaws.com/id/<oidc-id>"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "oidc.eks.<region>.amazonaws.com/id/<oidc-id>:aud": "sts.amazonaws.com",
+          "oidc.eks.<region>.amazonaws.com/id/<oidc-id>:sub": [
+            "system:serviceaccount:kyverno:kyverno-admission-controller",
+            "system:serviceaccount:kyverno:kyverno-reports-controller"
+          ]
+        }
+      }
+    }
+  ]
+}
+```
 
 2. **Grant the required ECR IAM permissions:** Attach an IAM policy allowing token exchange and read access to the target ECR repositories:
 
@@ -329,10 +355,12 @@ When verifying images or attestations stored in private Amazon ECR repositories 
 }
 ```
 
-3. **Mount a writable cache directory at `/home/nonroot/.ecr`:** Kyverno controller containers run as a non-root user (`65534`) with `readOnlyRootFilesystem: true`. The Amazon ECR credential helper caches tokens under `/home/nonroot/.ecr`; without a writable mount there, controllers log credential-cache write errors and re-fetch authorization tokens on every check. Configure both controllers in Helm values (or apply an equivalent Deployment patch):
+3. **Mount a writable cache directory at `/home/nonroot/.ecr`:** Kyverno controller containers run as a non-root user (`65534`) with `readOnlyRootFilesystem: true`. The Amazon ECR credential helper caches tokens under `/home/nonroot/.ecr`; without a writable mount owned by UID/GID `65534`, controllers log credential-cache write errors and re-fetch authorization tokens on every check. Set `podSecurityContext.fsGroup: 65534` so the mounted `emptyDir` is writable by the non-root container, and configure the cache volume on both controllers in Helm values:
 
 ```yaml
 admissionController:
+  podSecurityContext:
+    fsGroup: 65534
   rbac:
     serviceAccount:
       automountServiceAccountToken: true
@@ -346,6 +374,8 @@ admissionController:
       mountPath: /home/nonroot/.ecr
 
 reportsController:
+  podSecurityContext:
+    fsGroup: 65534
   rbac:
     serviceAccount:
       automountServiceAccountToken: true
@@ -360,7 +390,7 @@ reportsController:
 ```
 
 :::note[Deployment patch alternative]
-If you manage Kyverno manifests with Kustomize instead of Helm values, add the `emptyDir` volume and `mountPath: /home/nonroot/.ecr` to the `controller` container on both the `admission-controller` and `reports-controller` Deployments (or whichever controllers run in your cluster).
+If you manage Kyverno manifests with Kustomize instead of Helm values, patch each controller separately because their container names differ: target container `kyverno` in Deployment `kyverno-admission-controller` and container `controller` in Deployment `kyverno-reports-controller`, setting pod `spec.securityContext.fsGroup: 65534` along with the `emptyDir` volume and `mountPath: /home/nonroot/.ecr`.
 :::
 
 Then set `providers: [amazon]` on the policy:
