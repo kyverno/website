@@ -164,7 +164,11 @@ You can now use the following files to create Secrets:
 - `cleanup-tls.crt`
 - `cleanup-tls.key`
 
-To create the required `kubernetes.io/tls` Secrets, use the following commands (do not change the Secret names):
+Create the target namespace and the required `kubernetes.io/tls` Secrets (do not change the Secret names):
+
+```sh
+kubectl create ns <namespace>
+```
 
 :::note[External or keyless CA option]
 If you prefer not to store `rootCA.key` in the cluster (for example when using an external CA), create `generic` (`Opaque`) CA Secrets containing `tls.crt` (or the legacy `rootCA.crt` key) before running the remaining TLS pair commands below, and skip both `kubectl create secret tls ...kyverno-tls-ca` commands:
@@ -177,8 +181,6 @@ kubectl create secret generic kyverno-cleanup-controller.kyverno.svc.kyverno-tls
 :::
 
 ```sh
-kubectl create ns <namespace>
-
 kubectl create secret tls kyverno-svc.kyverno.svc.kyverno-tls-pair --cert=tls.crt --key=tls.key -n <namespace>
 kubectl create secret tls kyverno-svc.kyverno.svc.kyverno-tls-ca --cert=rootCA.crt --key=rootCA.key -n <namespace>
 
