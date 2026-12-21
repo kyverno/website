@@ -94,6 +94,9 @@ spec:
               issuer: 'https://token.actions.githubusercontent.com'
               subjectRegExp: ".*github\\.com/.*/.*/.github/workflows/.*" # Optional regex for subject matching
               issuerRegExp: "https://token\\.actions\\.githubusercontent\\.com" # Optional regex for issuer matching
+          additionalExtensions: # Optional Fulcio certificate extensions the signing certificate must carry, by name or OID
+            sourceRepositoryURI: 'https://github.com/myorg/myrepo'
+            runnerEnvironment: 'github-hosted'
           trustedRoot:
             expression: variables.githubTrustedRoot # CEL expression resolving to trusted root JSON
           roots:
@@ -394,6 +397,8 @@ Kyverno provides specialized functions for verifying image signatures and attest
 | `verifyAttestationSignatures(image, attestations.sbom, [attestors.notary])` | Verify attestation signatures for specific metadata |
 | `extractPayload(image, attestations.sbom).bomFormat == 'CycloneDX'`         | Extract the in-toto payload                         |
 
+`verifyImageSignatures`, `verifyAttestationSignatures`, and `extractPayload` take an optional last argument, `arch`, that selects the platform images of a multi-arch image index to verify. For more information, see [Multi-arch image indexes](#multi-arch-image-indexes).
+
 The following policy demonstrates the use of these functions:
 
 ```yaml
@@ -467,6 +472,209 @@ spec:
 ```
 
 :::
+
+## Multi-arch image indexes
+
+When a container references a multi-arch image by tag, the tag resolves to an image index: a manifest that lists one platform image for each operating system and architecture. Kyverno always verifies the index digest first. Many publishers attach signatures, SBOMs, and VEX documents to each platform image instead of the index, so Kyverno can also verify the platform images of an index.
+
+### Automatic fallback to platform images
+
+When the fallback is turned on (see [Turn on the automatic fallback](#turn-on-the-automatic-fallback)) and an attestor fails on the index digest, for any reason, Kyverno verifies the platform images of the index instead. The attestor counts as verified only when every platform image verifies, because the scheduler picks the node, and so the platform, after admission.
+
+When Kyverno falls back to the platform images:
+
+- It skips only image manifests with an unknown platform, such as the `unknown/unknown` attestation manifests that BuildKit adds to an index. It verifies every other image manifest, whatever its `artifactType`, because container runtimes pick an entry by platform alone.
+- It verifies at most 32 platform images. An index with more platform images fails verification.
+- It fails verification of an index with more than 128 entries, counting attestation manifests, before it reads the entries.
+- It fails verification of an index that nests another index. A signature or attestation on the outer index digest still verifies the image.
+- `extractPayload(image, attestation)` without `arch` returns an error, because the platform images can carry different payloads. Pass an `arch` to read the payload of one platform. A payload verified on the index digest itself is returned without `arch`.
+
+The fallback applies to signatures and attestations, for both cosign and Notary attestors. You don't need to change policies that only verify signatures or attestations to use it. For example, this policy admits a Pod when the SBOM attestation verifies on the index digest, or on every platform image of the index:
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: multiarch-sbom
+spec:
+  validationActions: [Deny]
+  validationConfigurations:
+    verifyDigest: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: ['v1']
+        resources: ['pods']
+        operations: ['CREATE', 'UPDATE']
+  matchImageReferences:
+    - glob: 'ghcr.io/kyverno/test-images/multiarch:*'
+  attestations:
+    - name: sbom
+      intoto:
+        type: https://spdx.dev/Document
+  attestors:
+    - name: cosign
+      cosign:
+        key:
+          data: |-
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEPEDZl3iOJwr77T2bS9vgonwzERmG
+            PKd/xnmHKfvkbLquVC6NnH8dgPVq8p0H45H2H9CqzqGv+rn99xAWGLE30A==
+            -----END PUBLIC KEY-----
+  validations:
+    - expression: >-
+        images.containers.map(image,
+          verifyAttestationSignatures(image, attestations.sbom, [attestors.cosign])
+        ).all(e, e > 0)
+      message: 'Failed to verify the sbom attestation'
+```
+
+### Verify a single platform with `arch`
+
+`verifyImageSignatures`, `verifyAttestationSignatures`, and `extractPayload` take an optional last argument, `arch`, that selects the platform images to check. You can pass one of the following:
+
+- An architecture, such as `amd64` or `arm64`. An architecture without a variant matches every variant of it.
+- An architecture and variant, such as `arm/v7`.
+- A full platform, such as `linux/arm64` or `linux/arm/v7`.
+
+With `arch`, an attestor counts as verified when it verifies the index digest, which covers every platform, or every platform image that matches `arch`. Kyverno checks the index digest first. An index entry without a platform matches every `arch`, since a runtime can pull it on any node. For a single-platform image, Kyverno verifies the image itself when its platform matches `arch`. When no platform matches `arch`, no attestor verifies, and the function returns `0`.
+
+This policy requires the SBOM attestation on the index digest or on the `amd64` platform image:
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: multiarch-sbom-amd64
+spec:
+  validationActions: [Deny]
+  validationConfigurations:
+    verifyDigest: false
+    required: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: ['v1']
+        resources: ['pods']
+        operations: ['CREATE', 'UPDATE']
+  matchImageReferences:
+    - glob: 'ghcr.io/kyverno/test-images/multiarch:*'
+  attestations:
+    - name: sbom
+      intoto:
+        type: https://spdx.dev/Document
+  attestors:
+    - name: cosign
+      cosign:
+        key:
+          data: |-
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEPEDZl3iOJwr77T2bS9vgonwzERmG
+            PKd/xnmHKfvkbLquVC6NnH8dgPVq8p0H45H2H9CqzqGv+rn99xAWGLE30A==
+            -----END PUBLIC KEY-----
+  validations:
+    - expression: >-
+        images.containers.map(image,
+          verifyAttestationSignatures(image, attestations.sbom, [attestors.cosign], "amd64")
+        ).all(e, e > 0)
+      message: 'Failed to verify the sbom attestation'
+```
+
+To check the `arm64` platform image instead, pass `"arm64"`:
+
+```yaml
+validations:
+  - expression: >-
+      images.containers.map(image,
+        verifyAttestationSignatures(image, attestations.sbom, [attestors.cosign], "arm64")
+      ).all(e, e > 0)
+    message: 'Failed to verify the sbom attestation'
+```
+
+### Platform checks and the `required` setting
+
+`validationConfigurations.required` defaults to `true`, which means each matching image must be verified. A check with `arch` covers only the platform images that match `arch`, so on its own it doesn't satisfy `required` for a multi-arch image:
+
+- A pass with `arch` is recorded for each platform image digest. The image counts as verified once checks pass for every platform image of the index, for example one `amd64` check and one `arm64` check. These checks can come from different policies that apply to the same request.
+- A pass on the index digest, or on a single-platform image, verifies the image directly.
+- When only some platform images pass, the error names the platform image digests that no check covered.
+
+If a policy checks only one platform, set `required: false`, as the `multiarch-sbom-amd64` example does. Otherwise, the image fails `required` unless the index digest verifies or other checks cover the remaining platform images.
+
+### Read the attestation payload of a platform
+
+`extractPayload(image, attestation, arch)` returns the payload verified on the platform image that matches `arch`. It never returns a payload verified on a different platform. When `arch` matches more than one platform image, for example `arm` against `arm/v6` and `arm/v7`, `extractPayload` returns an error unless the index digest itself carries the attestation, so pass an `arch` that matches one platform, such as `linux/arm/v7`. When the platform image wasn't verified earlier in the request, for example because the verification result came from the cache, `extractPayload` verifies it with the attestors that verified the attestation, which adds registry calls. For an in-toto attestation, `extractPayload` returns the in-toto statement, so the attestation document is under `.predicate`.
+
+This policy verifies the VEX attestation of the `arm64` platform image, and requires that the VEX document has a statement for `CVE-0000-00001` and that every such statement says the image isn't affected:
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: multiarch-vex-arm64
+spec:
+  validationActions: [Deny]
+  validationConfigurations:
+    verifyDigest: false
+    required: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: ['v1']
+        resources: ['pods']
+        operations: ['CREATE', 'UPDATE']
+  matchImageReferences:
+    - glob: 'ghcr.io/kyverno/test-images/multiarch:*'
+  attestations:
+    - name: vex
+      intoto:
+        type: https://openvex.dev/ns
+  attestors:
+    - name: cosign
+      cosign:
+        key:
+          data: |-
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEPEDZl3iOJwr77T2bS9vgonwzERmG
+            PKd/xnmHKfvkbLquVC6NnH8dgPVq8p0H45H2H9CqzqGv+rn99xAWGLE30A==
+            -----END PUBLIC KEY-----
+  validations:
+    - expression: >-
+        images.containers.map(image,
+          verifyAttestationSignatures(image, attestations.vex, [attestors.cosign], "arm64")
+        ).all(e, e > 0)
+      message: 'Failed to verify the vex attestation'
+    - expression: >-
+        images.containers.map(image,
+          extractPayload(image, attestations.vex, "arm64").predicate.statements.exists(s,
+            s.vulnerability.name == 'CVE-0000-00001') &&
+          extractPayload(image, attestations.vex, "arm64").predicate.statements.all(s,
+            s.vulnerability.name != 'CVE-0000-00001' || s.status == 'not_affected')
+        ).all(e, e)
+      message: 'The arm64 image is affected by CVE-0000-00001'
+```
+
+To check the `amd64` platform image, replace `"arm64"` with `"amd64"` in both expressions.
+
+### Turn on the automatic fallback
+
+The automatic fallback is off by default, so existing policies keep their results and latency. When it's on, it changes only results that would otherwise fail, because Kyverno checks the platform images only for an attestor that fails on the index digest. Each failed check of an index then checks the platform images in parallel. Every platform image must verify, so Kyverno stops starting new checks after the first one fails, but a check of an index can still add a registry call and a verification for each platform image. Consider also turning on the negative cache with `--imageVerifyNegativeCacheTTL`, and allow for the extra registry calls in the webhook timeout.
+
+To turn the fallback on, set the `--enableMultiArchImageVerification=true` flag, or the `FLAG_ENABLE_MULTI_ARCH_IMAGE_VERIFICATION=true` environment variable, on the admission controller and the reports controller. For example, with the Helm chart:
+
+```yaml
+admissionController:
+  container:
+    extraArgs:
+      enableMultiArchImageVerification: 'true'
+reportsController:
+  extraArgs:
+    enableMultiArchImageVerification: 'true'
+```
+
+Quote the `true` value, as for other boolean `extraArgs` values.
+
+With the fallback turned off, calls without `arch` verify only the index digest. Calls with `arch` verify the platform images that match `arch` whether or not the flag is set.
 
 ## Namespaced Policies
 
@@ -565,6 +773,72 @@ attestations["cosign-attes"]
 ```
 
 Alternatively, prefer using camelCase or snake_case to avoid parsing issues in CEL expressions.
+:::
+
+### Pinning Fulcio Certificate Extensions
+
+Keyless signing certificates issued by Fulcio carry extensions describing the build that requested them: the source repository, the workflow or build configuration, the runner and the trigger. `identities` matches the certificate subject and issuer; `additionalExtensions` additionally requires the certificate to carry the listed extensions with exactly the given values. Each key can be the extension's friendly name or its OID.
+
+| Name                                  | OID                      | Example value                                                                     |
+| ------------------------------------- | ------------------------ | --------------------------------------------------------------------------------- |
+| `buildSignerURI`                      | `1.3.6.1.4.1.57264.1.9`  | `https://github.com/myorg/myrepo/.github/workflows/release.yaml@refs/tags/v1.0.0` |
+| `buildSignerDigest`                   | `1.3.6.1.4.1.57264.1.10` | commit SHA of the workflow file                                                   |
+| `runnerEnvironment`                   | `1.3.6.1.4.1.57264.1.11` | `github-hosted`, `self-hosted`                                                    |
+| `sourceRepositoryURI`                 | `1.3.6.1.4.1.57264.1.12` | `https://github.com/myorg/myrepo`                                                 |
+| `sourceRepositoryDigest`              | `1.3.6.1.4.1.57264.1.13` | commit SHA of the source checkout                                                 |
+| `sourceRepositoryRef`                 | `1.3.6.1.4.1.57264.1.14` | `refs/heads/main`, `refs/tags/v1.0.0`                                             |
+| `sourceRepositoryIdentifier`          | `1.3.6.1.4.1.57264.1.15` | repository ID                                                                     |
+| `sourceRepositoryOwnerURI`            | `1.3.6.1.4.1.57264.1.16` | `https://github.com/myorg`                                                        |
+| `sourceRepositoryOwnerIdentifier`     | `1.3.6.1.4.1.57264.1.17` | owner ID                                                                          |
+| `buildConfigURI`                      | `1.3.6.1.4.1.57264.1.18` | `https://github.com/myorg/myrepo/.github/workflows/release.yaml@refs/tags/v1.0.0` |
+| `buildConfigDigest`                   | `1.3.6.1.4.1.57264.1.19` | commit SHA of the build configuration                                             |
+| `buildTrigger`                        | `1.3.6.1.4.1.57264.1.20` | `push`, `workflow_dispatch`, `release`                                            |
+| `runInvocationURI`                    | `1.3.6.1.4.1.57264.1.21` | `https://github.com/myorg/myrepo/actions/runs/123/attempts/1`                     |
+| `sourceRepositoryVisibilityAtSigning` | `1.3.6.1.4.1.57264.1.22` | `public`, `private`                                                               |
+
+The deprecated Fulcio v1 GitHub extensions `githubWorkflowTrigger`, `githubWorkflowSha`, `githubWorkflowName`, `githubWorkflowRepository` and `githubWorkflowRef` (OIDs `1.3.6.1.4.1.57264.1.2` to `.1.6`) are also accepted. The OIDC issuer (`1.3.6.1.4.1.57264.1.1` and `1.3.6.1.4.1.57264.1.8`) is not an `additionalExtensions` key: set it through `identities.issuer` or `identities.issuerRegExp`.
+
+Values are compared exactly; a signature whose certificate lacks a listed extension or carries a different value is not counted as verified, and the failure message names the extension with the expected and actual values. A Fulcio v2 key with an empty value is rejected when the policy is evaluated. The same extension given twice, once by name and once by OID, must have the same value.
+
+The policy below admits images only when they were signed by a push build of `myorg/myrepo` running on a GitHub-hosted runner:
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: require-github-hosted-push-build
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: ['v1']
+        resources: ['pods']
+        operations: ['CREATE', 'UPDATE']
+  matchImageReferences:
+    - glob: 'ghcr.io/myorg/*'
+  attestors:
+    - name: github
+      cosign:
+        keyless:
+          identities:
+            - subjectRegExp: '^https://github.com/myorg/myrepo/\.github/workflows/.+@refs/heads/main$'
+              issuer: 'https://token.actions.githubusercontent.com'
+          additionalExtensions:
+            sourceRepositoryURI: 'https://github.com/myorg/myrepo'
+            runnerEnvironment: 'github-hosted'
+            buildTrigger: 'push'
+        ctlog:
+          url: 'https://rekor.sigstore.dev'
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.github])).all(e, e > 0)
+      message: 'Image must be signed by a GitHub-hosted push build of myorg/myrepo'
+```
+
+:::note[Note]
+Fulcio v2 extensions (`1.3.6.1.4.1.57264.1.9` through `1.3.6.1.4.1.57264.1.22`) are supported in `additionalExtensions` from Kyverno 1.20.1. Earlier releases accept only the deprecated v1 GitHub extensions.
 :::
 
 ### Cosign Key-based Verification
