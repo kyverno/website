@@ -51,7 +51,7 @@ For a namespaced policy, such as a `NamespacedValidatingPolicy`, Kyverno applies
 
 A cluster-scoped policy, such as a `ValidatingPolicy`, has no namespace, so only the first check applies and `spec.namespaces` is ignored.
 
-`spec.namespaces` only narrows reach. Listing another namespace never gives an exception power over that namespace's policies.
+`spec.namespaces` only narrows reach. It can't extend the reach that `exceptionNamespace` allows. With a concrete central namespace, listing `tenant-a` lets the exception target policies in `tenant-a`. With `*`, listing another namespace has no effect.
 
 `policyRefs` names a policy by `name` and `kind` only, so `spec.namespaces` is how you say which namespace's copy of a namespaced policy you mean. This matters when two namespaces each have a policy with the same name.
 
@@ -94,8 +94,8 @@ With `exceptionNamespace` set to `*`, an exception from any namespace can still 
 
 #### Upgrading
 
-- If `exceptionNamespace` was empty and exceptions were enabled, Kyverno used to accept exceptions from every namespace. It now accepts none. Set a namespace, or set `*` to keep the previous reach.
-- With `*`, an exception in one namespace no longer applies to a namespaced policy in another namespace. Move the exception into the policy's namespace, or use a central namespace with `spec.namespaces`.
+- If `exceptionNamespace` was empty and exceptions were enabled, Kyverno used to accept exceptions from every namespace. It now accepts none. Set a namespace, or set `*` to keep the previous reach for cluster-scoped policies. Under `*`, namespaced policies accept only exceptions from their own namespace.
+- With `*`, an exception in one namespace stops applying to a namespaced policy in another namespace. Move the exception into the policy's namespace and set `spec.namespaces` to only that namespace. Otherwise, keep `exceptionNamespace` set to the concrete central namespace and list the policy's namespace in `spec.namespaces`.
 - An existing exception for a namespaced policy that doesn't set `spec.namespaces` stops applying until you add the field.
 - If you manage the PolicyException CRDs separately from the Helm chart, upgrade them before the Kyverno controllers. An older CRD prunes `spec.namespaces`.
 
