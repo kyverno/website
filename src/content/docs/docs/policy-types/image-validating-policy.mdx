@@ -275,7 +275,7 @@ The `providers` field enables ambient cloud credential helpers. Each value activ
 | `azure`   | Azure Container Registry                          | Workload Identity / managed identity |
 | `github`  | GitHub Container Registry (`ghcr.io`)             | GitHub token via credential helper   |
 
-When using cloud IAM (e.g. IRSA on AWS, Workload Identity on GKE), you only need to add the matching provider, no secret is required, provided the Kyverno admission controller pod has the appropriate IAM permissions.
+When using cloud IAM (e.g. IRSA on AWS, Workload Identity on GKE), you only need to add the matching provider, no secret is required, provided the Kyverno controller pods evaluating the policy (such as `kyverno-admission-controller` and `kyverno-reports-controller`) have the appropriate IAM permissions.
 
 #### secrets
 
