@@ -166,6 +166,16 @@ You can now use the following files to create Secrets:
 
 To create the required `kubernetes.io/tls` Secrets, use the following commands (do not change the Secret names):
 
+:::note[External or keyless CA option]
+If you prefer not to store `rootCA.key` in the cluster (for example when using an external CA), create `generic` (`Opaque`) CA Secrets containing `tls.crt` (or the legacy `rootCA.crt` key) before running the remaining TLS pair commands below, and skip both `kubectl create secret tls ...kyverno-tls-ca` commands:
+
+```sh
+kubectl create secret generic kyverno-svc.kyverno.svc.kyverno-tls-ca --from-file=tls.crt=rootCA.crt -n <namespace>
+kubectl create secret generic kyverno-cleanup-controller.kyverno.svc.kyverno-tls-ca --from-file=tls.crt=rootCA.crt -n <namespace>
+```
+
+:::
+
 ```sh
 kubectl create ns <namespace>
 
@@ -182,10 +192,6 @@ kubectl create secret tls kyverno-cleanup-controller.kyverno.svc.kyverno-tls-ca 
 | `kyverno-svc.kyverno.svc.kyverno-tls-ca`                  | tls.key & tls.crt | root CA used to sign the certificate (admission controller) |
 | `kyverno-cleanup-controller.kyverno.svc.kyverno-tls-pair` | tls.key & tls.crt | key and signed certificate (cleanup controller)             |
 | `kyverno-cleanup-controller.kyverno.svc.kyverno-tls-ca`   | tls.key & tls.crt | root CA used to sign the certificate (cleanup controller)   |
-
-:::note[Note]
-If you prefer not to store `rootCA.key` in the cluster (for example when using an external CA), Kyverno also supports reading `tls.crt` (or the legacy `rootCA.crt` key) from a `generic` (`Opaque`) CA Secret such as `kubectl create secret generic kyverno-svc.kyverno.svc.kyverno-tls-ca --from-file=tls.crt=rootCA.crt -n <namespace>`.
-:::
 
 Kyverno uses Secrets created above to setup TLS communication with the Kubernetes API server and specify the CA bundle to be used to validate the webhook server's certificate in the admission and cleanup webhook configurations.
 
