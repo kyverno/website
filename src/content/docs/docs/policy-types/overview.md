@@ -21,6 +21,19 @@ All policy types below use `policies.kyverno.io/v1`.
 
 Each policy type also has a namespaced variant: `NamespacedValidatingPolicy`, `NamespacedMutatingPolicy`, `NamespacedGeneratingPolicy`, `NamespacedDeletingPolicy`, and `NamespacedImageValidatingPolicy`. These apply only to resources in the namespace in which the policy is created.
 
+### Disabling namespaced policies
+
+Namespaced policies let namespace admins author policies for their own namespace. Clusters that don't need that can turn them off with the `--enableNamespacedPolicies=false` container flag, or the Helm value `features.namespacedPolicies.enabled=false` (`<controller>.featuresOverride.namespacedPolicies.enabled` sets it for a single controller). They are enabled by default; a future release disables them by default, so set the value explicitly to keep them.
+
+While they are disabled:
+
+- Kyverno does not load or enforce them, and queued background work for them is dropped.
+- Creating a new namespaced policy, or changing the spec of an existing one, is denied. Labeling and deleting still work, so existing ones can be cleaned up.
+- The aggregated namespace admin role no longer grants write access to them.
+- Existing namespaced policies are kept, but report `ready: false` with a `NamespacedPoliciesEnabled=False` condition.
+
+`helm install` and `helm upgrade` fail when namespaced policies exist on the cluster while they would be disabled, so enforcement is never dropped silently. Set `upgrade.acknowledgeNamespacedPoliciesNotEnforced=true` to proceed anyway. The check also runs as a pre-install/pre-upgrade hook Job, for GitOps tools that don't evaluate Helm's `lookup`.
+
 For existing installations using earlier policy APIs, see [Migrating to CEL Policies](/docs/guides/migration-to-cel). Use the version selector to access reference documentation for older Kyverno releases.
 
 ## Supporting Resource Types
