@@ -158,29 +158,34 @@ X509v3 extensions:
 You can now use the following files to create Secrets:
 
 - `rootCA.crt`
+- `rootCA.key`
 - `tls.crt`
 - `tls.key`
 - `cleanup-tls.crt`
 - `cleanup-tls.key`
 
-To create the required Secrets, use the following commands (do not change the Secret names):
+To create the required `kubernetes.io/tls` Secrets, use the following commands (do not change the Secret names):
 
 ```sh
 kubectl create ns <namespace>
 
 kubectl create secret tls kyverno-svc.kyverno.svc.kyverno-tls-pair --cert=tls.crt --key=tls.key -n <namespace>
-kubectl create secret generic kyverno-svc.kyverno.svc.kyverno-tls-ca --from-file=rootCA.crt -n <namespace>
+kubectl create secret tls kyverno-svc.kyverno.svc.kyverno-tls-ca --cert=rootCA.crt --key=rootCA.key -n <namespace>
 
 kubectl create secret tls kyverno-cleanup-controller.kyverno.svc.kyverno-tls-pair --cert=cleanup-tls.crt --key=cleanup-tls.key -n <namespace>
-kubectl create secret generic kyverno-cleanup-controller.kyverno.svc.kyverno-tls-ca --from-file=rootCA.crt -n <namespace>
+kubectl create secret tls kyverno-cleanup-controller.kyverno.svc.kyverno-tls-ca --cert=rootCA.crt --key=rootCA.key -n <namespace>
 ```
 
 | Secret                                                    | Data              | Content                                                     |
 | --------------------------------------------------------- | ----------------- | ----------------------------------------------------------- |
 | `kyverno-svc.kyverno.svc.kyverno-tls-pair`                | tls.key & tls.crt | key and signed certificate (admission controller)           |
-| `kyverno-svc.kyverno.svc.kyverno-tls-ca`                  | rootCA.crt        | root CA used to sign the certificate (admission controller) |
+| `kyverno-svc.kyverno.svc.kyverno-tls-ca`                  | tls.key & tls.crt | root CA used to sign the certificate (admission controller) |
 | `kyverno-cleanup-controller.kyverno.svc.kyverno-tls-pair` | tls.key & tls.crt | key and signed certificate (cleanup controller)             |
-| `kyverno-cleanup-controller.kyverno.svc.kyverno-tls-ca`   | rootCA.crt        | root CA used to sign the certificate (cleanup controller)   |
+| `kyverno-cleanup-controller.kyverno.svc.kyverno-tls-ca`   | tls.key & tls.crt | root CA used to sign the certificate (cleanup controller)   |
+
+:::note[Note]
+If you prefer not to store `rootCA.key` in the cluster (for example when using an external CA), Kyverno also supports reading `tls.crt` (or the legacy `rootCA.crt` key) from a `generic` (`Opaque`) CA Secret such as `kubectl create secret generic kyverno-svc.kyverno.svc.kyverno-tls-ca --from-file=tls.crt=rootCA.crt -n <namespace>`.
+:::
 
 Kyverno uses Secrets created above to setup TLS communication with the Kubernetes API server and specify the CA bundle to be used to validate the webhook server's certificate in the admission and cleanup webhook configurations.
 
