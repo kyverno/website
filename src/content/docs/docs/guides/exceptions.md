@@ -95,7 +95,7 @@ With `exceptionNamespace` set to `*`, an exception from any namespace can still 
 #### Upgrading
 
 - If `exceptionNamespace` was empty and exceptions were enabled, Kyverno used to accept exceptions from every namespace. It now accepts none. Set a namespace, or set `*` to keep the previous reach for cluster-scoped policies. Under `*`, namespaced policies accept only exceptions from their own namespace.
-- With `*`, an exception in one namespace stops applying to a namespaced policy in another namespace. Move the exception into the policy's namespace and set `spec.namespaces` to only that namespace. Otherwise, keep `exceptionNamespace` set to the concrete central namespace and list the policy's namespace in `spec.namespaces`.
+- With `*`, an exception in one namespace stops applying to a namespaced policy in another namespace. Create one exception in each covered namespace, each listing only its own namespace. Otherwise, keep `exceptionNamespace` set to the concrete central namespace and list the policy's namespace in `spec.namespaces`.
 - An existing exception for a namespaced policy that doesn't set `spec.namespaces` stops applying until you add the field.
 - If you manage the PolicyException CRDs separately from the Helm chart, upgrade them before the Kyverno controllers. An older CRD prunes `spec.namespaces`.
 
