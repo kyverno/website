@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution[Warning]
-PolicyExceptions are disabled by default. To enable them, set the `enablePolicyException` flag to `true`. When enabling PolicyExceptions, you must also specify which namespaces they can be used in by setting the `exceptionNamespace` flag.
+PolicyExceptions are disabled by default. To enable them, set the `enablePolicyException` flag to `true`. When enabling PolicyExceptions, you must also specify which namespaces they can be used in by setting the `exceptionNamespace` flag. If you leave `exceptionNamespace` unset, Kyverno applies no exception to CEL policies, and the Helm chart fails to render when exceptions are enabled without a namespace. See [Scope of a PolicyException](#scope-of-a-policyexception).
 For more information, see [Container Flags](/docs/installation/customization#container-flags).
 :::
 
@@ -24,6 +24,80 @@ PolicyExceptions in the `policies.kyverno.io` group (introduced in Kyverno 1.14)
 - The `policyRefs` field specifies the **policy name** and **policy kind** being excluded from enforcement.
 - If the match condition evaluates to `true`, the referenced rule is **skipped** and logged accordingly in **PolicyReports**.
 - Optional **CEL validations** under `validations` define [compensating controls](#compensating-controls) that a matched resource must also satisfy before the exception is granted.
+
+### Scope of a PolicyException
+
+Two fields decide which policies an exception can affect:
+
+| Field                | Meaning                                                                         | Checked against                             |
+| -------------------- | ------------------------------------------------------------------------------- | ------------------------------------------- |
+| `metadata.namespace` | The namespace the exception lives in. It tells Kyverno who wrote the exception. | The `exceptionNamespace` flag               |
+| `spec.namespaces`    | The namespaces whose policies the exception targets.                            | The namespace of the policy being evaluated |
+
+The `exceptionNamespace` flag sets which namespaces Kyverno trusts to author exceptions:
+
+| `exceptionNamespace`                     | Exceptions accepted from | A namespaced policy in `tenant-a` accepts                                     | A cluster-scoped policy accepts     |
+| ---------------------------------------- | ------------------------ | ----------------------------------------------------------------------------- | ----------------------------------- |
+| Unset (default)                          | No namespace             | No exception                                                                  | No exception                        |
+| A namespace, such as `policy-exceptions` | That namespace only      | Exceptions from `policy-exceptions` that list `tenant-a` in `spec.namespaces` | Exceptions from `policy-exceptions` |
+| `*`                                      | Every namespace          | Exceptions from `tenant-a` that list `tenant-a` in `spec.namespaces`          | Exceptions from any namespace       |
+
+A concrete namespace is also the central namespace. One exception there can cover policies in many namespaces, and `spec.namespaces` selects which ones. A policy author whose namespace is not the central namespace can't exempt their own policy, because exceptions written anywhere else are ignored.
+
+For a namespaced policy, such as a `NamespacedValidatingPolicy`, Kyverno applies two checks, and both must pass:
+
+1. The exception lives in a namespace that `exceptionNamespace` accepts. With `*`, that is the policy's own namespace.
+2. The policy's namespace is in `spec.namespaces`.
+
+A cluster-scoped policy, such as a `ValidatingPolicy`, has no namespace, so only the first check applies and `spec.namespaces` is ignored.
+
+`spec.namespaces` only narrows reach. It can't extend the reach that `exceptionNamespace` allows. With a concrete central namespace, listing `tenant-a` lets the exception target policies in `tenant-a`. With `*`, `spec.namespaces` must contain only the exception's own namespace; listing another namespace is rejected.
+
+`policyRefs` names a policy by `name` and `kind` only, so `spec.namespaces` is how you say which namespace's copy of a namespaced policy you mean. This matters when two namespaces each have a policy with the same name.
+
+For example, with `exceptionNamespace` set to `policy-exceptions`, this exception exempts the `require-team-label` policy in `tenant-a` and leaves a policy of the same name in `tenant-b` enforced:
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: allow-unlabelled
+  namespace: policy-exceptions
+spec:
+  namespaces:
+    - tenant-a
+  policyRefs:
+    - name: require-team-label
+      kind: NamespacedValidatingPolicy
+  matchConditions:
+    - name: skip-by-name
+      expression: "object.metadata.name == 'unlabelled'"
+```
+
+An exception that references a namespaced policy kind and omits `spec.namespaces` is rejected:
+
+```text
+spec.namespaces: Required value: must be set when policyRefs[0] references a namespaced policy
+```
+
+With `exceptionNamespace` set to `*`, an exception for a namespaced policy can list only its own namespace. An exception in `tenant-a` that lists `tenant-b` is rejected:
+
+```text
+spec.namespaces[1]: Invalid value: "tenant-b": exceptionNamespace is "*": a namespaced policy only accepts exceptions from its own namespace, so this entry must equal the exception namespace "tenant-a"
+```
+
+Each entry in `spec.namespaces` must be a valid namespace name.
+
+:::caution[Warning]
+With `exceptionNamespace` set to `*`, an exception from any namespace can still exempt a cluster-scoped policy in every namespace. Set `exceptionNamespace` to a dedicated namespace and limit who can create PolicyExceptions there.
+:::
+
+#### Upgrading
+
+- If `exceptionNamespace` was empty and exceptions were enabled, Kyverno used to accept exceptions from every namespace. It now accepts none. Set a namespace, or set `*` to keep the previous reach for cluster-scoped policies. Under `*`, namespaced policies accept only exceptions from their own namespace.
+- With `*`, an exception in one namespace stops applying to a namespaced policy in another namespace. Create one exception in each covered namespace, each listing only its own namespace. Otherwise, keep `exceptionNamespace` set to the concrete central namespace and list the policy's namespace in `spec.namespaces`.
+- An existing exception for a namespaced policy that doesn't set `spec.namespaces` stops applying until you add the field.
+- If you manage the PolicyException CRDs separately from the Helm chart, upgrade them before the Kyverno controllers. An older CRD prunes `spec.namespaces`.
 
 ### Using PolicyException with ValidatingPolicy in Admission Mode
 
@@ -65,6 +139,8 @@ spec:
     - name: skip-by-name
       expression: "object.metadata.name == 'skipped-deployment'"
 ```
+
+This exception lives in the `default` namespace, so it applies to the cluster-scoped `ValidatingPolicy` only when `exceptionNamespace` is `default` or `*`.
 
 When the exception is triggered during a live admission request, Kyverno logs the decision in a `PolicyReport`. Below is an example showing the policy rule was skipped due to the matching `PolicyException`.
 
@@ -533,7 +609,7 @@ spec:
 
 ### Compensating Controls
 
-By default, a matched `PolicyException` applies unconditionally: it either exempts the resource from the referenced policy outright, or, in the case of the [image-based](#image-based-exceptions) and [value-based](#value-based-exceptions) exceptions above, contributes its `allowedImages` and `allowedValues` to policy evaluation. When an exception should only be granted if other safeguards are in place, such as a tracked security ticket or a stricter network posture, list those safeguards under `spec.validations`. These **compensating controls** are CEL validations that use the same schema as `ValidatingPolicy` validations. Kyverno evaluates `expression`, `message`, and `messageExpression`; `reason` is accepted by the schema but has no effect here, because a policy whose exceptions define controls is never offloaded to a `ValidatingAdmissionPolicy`. A matched resource must satisfy all of them for the exception to be granted.
+By default, a matched `PolicyException` applies unconditionally: it either exempts the resource from the referenced policy outright, or, in the case of the [image-based](#image-based-exceptions) and [value-based](#value-based-exceptions) exceptions above, contributes its `allowedImages` and `allowedValues` to policy evaluation. When an exception should only be granted if other safeguards are in place, such as a tracked security ticket or a stricter network posture, list those safeguards under `spec.validations`. These **compensating controls** are CEL validations that use the same schema as `ValidatingPolicy` validations (`expression`, `message`, and `messageExpression`). A matched resource must satisfy all of them for the exception to be granted.
 
 :::note
 Compensating controls are only evaluated for exceptions that reference a `ValidatingPolicy` or `NamespacedValidatingPolicy`. For other policy kinds, the field is ignored and Kyverno returns a warning when the exception is created or updated.
@@ -637,6 +713,7 @@ Compensating controls also apply to [image-based](#image-based-exceptions) and [
 - Expressions can use `object`, `oldObject`, `request`, `namespaceObject`, and the [Kyverno CEL libraries](/docs/policy-types/cel-libraries/). The policy's `variables` and `exceptions` are not available, because an exception is written separately from the policies that reference it.
 - Kyverno compiles the expressions when the `PolicyException` is created or updated, and rejects the exception if any of them is invalid.
 - `messageExpression` takes precedence over `message`. If neither is set, the failure message is `compensating control at index <index> failed for policy exception <namespace>/<name>`.
+- `reason` is accepted by the validation schema but has no effect on a compensating control, because a policy whose exceptions define controls is never offloaded to a `ValidatingAdmissionPolicy`.
 - If a control cannot be evaluated because of a runtime error, the exception is not granted. If the policy then fails, the result is reported as an `error`.
 - For [auto-generated pod controller rules](/docs/policy-types/validating-policy#autogen), the failure message includes the path of the pod template that was evaluated.
 

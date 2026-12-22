@@ -16,9 +16,9 @@ Patches are managed in a dedicated release branch (e.g. `release-1.19`). All pat
 
 |                                    |                                     |
 | ---------------------------------- | ----------------------------------- |
-| **Supported Release:**             | v1.19 (released: Aug 2026)          |
-| **Estimated End of Life:**         | v1.20 release (estimated: Nov 2026) |
-| **Kubernetes Versions Supported:** | v1.33 - v1.36                       |
+| **Supported Release:**             | v1.20 (released: Nov 2026)          |
+| **Estimated End of Life:**         | v1.21 release (estimated: Feb 2027) |
+| **Kubernetes Versions Supported:** | v1.34 - v1.37                       |
 
 Other Kubernetes versions may work, but are not tested and therefore no guarantees are made as to their full compatibility.
 
@@ -81,7 +81,7 @@ Release branches and PRs are managed as follows:
 
 A minor release will contain a mix of features, enhancements, and bug fixes.
 
-Major features follow the [Kyverno Design Proposal (KDP)](https://github.com/kyverno/KDP/) process.
+Major features follow the [Kyverno Design Proposal (KDP)](https://github.com/kyverno/kyverno/blob/main/docs/dev/kdp/README.md) process. Start with a [KDP issue](https://github.com/kyverno/kyverno/issues/new?template=kdp.yaml).
 
 During the start of a release, there may be many issues assigned to the release milestone. The priorities for the release are discussed in the weekly maintainer's meetings. As the release progresses several issues may be moved to the next milestone. Hence, if an issue is important it is important to advocate its priority early in the release cycle.
 
