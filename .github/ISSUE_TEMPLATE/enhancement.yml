@@ -1,7 +1,7 @@
 name: 'Enhancement: Documentation'
 description: Recommend an enhancement to the Kyverno documentation.
 title: '[Enhancement] '
-labels: ['enhancement']
+labels: ['enhancement', 'triage']
 body:
   - type: markdown
     attributes:

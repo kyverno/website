@@ -6,6 +6,7 @@ This directory contains development scripts and tools for generating content and
 
 - **`render-policies.ts`** - TypeScript tool for generating policy documentation from GitHub repositories
 - **`codegen-cli-docs.sh`** - Bash script for generating CLI documentation from Docker images
+- **`pr-issue-check/`** - Python check, run by the `PR linked issue` workflow, that requires every PR to close an open issue that is out of triage
 
 ## Policy Render Tool (`render-policies.ts`)
 
