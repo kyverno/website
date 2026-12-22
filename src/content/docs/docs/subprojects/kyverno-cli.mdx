@@ -678,7 +678,7 @@ spec:
       image: nginx
 ```
 
-Because the CLI cannot connect to a cluster to fetch the `policy-cm` ConfigMap, we must provide it in a context file. This file contains a mock ConfigMap that `resource.Get()` will use during local evaluation.
+Because the CLI cannot connect to a cluster to fetch the `policy-cm` ConfigMap, we must provide it in a context file. This file contains a mock ConfigMap that `resource.Get()` will use during local evaluation. To mock `resource.Post()` calls in the same file, see [Mocking `resource.Post()` calls](#mocking-resourcepost-calls).
 
 Context file (context.yaml):
 
@@ -2237,9 +2237,189 @@ Loading test  ( kyverno-test.yaml ) ...
 Test Summary: 2 tests passed and 0 tests failed
 ```
 
+#### Mocking `resource.Post()` calls
+
+Policies can also call `resource.Post()`, for example to run a `SubjectAccessReview`. To test these policies offline, define the responses under `spec.postResources` in the context file.
+
+In this example, the policy allows a Pod only if its service account can read Secrets in the Pod's namespace.
+
+Policy manifest (`policy.yaml`):
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: check-service-account-access
+spec:
+  validationActions:
+    - Deny
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: ['v1']
+        operations: ['CREATE']
+        resources: ['pods']
+  variables:
+    - name: review
+      expression: >-
+        {
+          "apiVersion": dyn("authorization.k8s.io/v1"),
+          "kind": dyn("SubjectAccessReview"),
+          "spec": dyn({
+            "user": dyn("system:serviceaccount:" + object.metadata.namespace + ":" + object.spec.serviceAccountName),
+            "resourceAttributes": dyn({
+              "verb": "get",
+              "resource": "secrets",
+              "namespace": string(object.metadata.namespace)
+            })
+          })
+        }
+    - name: access
+      expression: >-
+        resource.Post("authorization.k8s.io/v1", "subjectaccessreviews", variables.review)
+  validations:
+    - expression: variables.access.status.allowed == true
+      message: The Pod's service account is not allowed to read Secrets.
+```
+
+The context file returns `allowed: true` for the `trusted` service account and `allowed: false` for all others.
+
+Context manifest (`context.yaml`):
+
+```yaml
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Context
+metadata:
+  name: test-context
+spec:
+  postResources:
+    # Answers only when the posted body has this spec.user.
+    - apiVersion: authorization.k8s.io/v1
+      resource: subjectaccessreviews
+      match:
+        spec:
+          user: system:serviceaccount:default:trusted
+      response:
+        apiVersion: authorization.k8s.io/v1
+        kind: SubjectAccessReview
+        status:
+          allowed: true
+    # No match block: answers every other SubjectAccessReview.
+    - apiVersion: authorization.k8s.io/v1
+      resource: subjectaccessreviews
+      response:
+        apiVersion: authorization.k8s.io/v1
+        kind: SubjectAccessReview
+        status:
+          allowed: false
+```
+
+Resource manifest (`pods.yaml`):
+
+```yaml
+# This Pod should PASS validation.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-pod
+  namespace: default
+spec:
+  serviceAccountName: trusted
+  containers:
+    - name: nginx
+      image: nginx
+---
+# This Pod should FAIL validation.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-pod
+  namespace: default
+spec:
+  serviceAccountName: untrusted
+  containers:
+    - name: nginx
+      image: nginx
+```
+
+Test manifest (`kyverno-test.yaml`):
+
+```yaml
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: check-service-account-access
+policies:
+  - policy.yaml
+resources:
+  - pods.yaml
+context: context.yaml
+results:
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: check-service-account-access
+    resources:
+      - good-pod
+    result: pass
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: check-service-account-access
+    resources:
+      - bad-pod
+    result: fail
+```
+
+```sh
+$ kyverno test .
+
+Loading test check-service-account-access ( kyverno-test.yaml ) ...
+  Loading values/variables ...
+  Loading policies ...
+  Loading resources ...
+  Loading exceptions ...
+  Applying 1 policy to 2 resources with 0 exceptions ...
+  Checking results ...
+
+│────│──────────────────────────────│────────────│─────────────────────────│────────│────────│
+│ ID │ POLICY                       │ RULE       │ RESOURCE                │ RESULT │ REASON │
+│────│──────────────────────────────│────────────│─────────────────────────│────────│────────│
+│ 1  │ check-service-account-access │ validation │ v1/Pod/default/good-pod │ Pass   │ Ok     │
+│ 2  │ check-service-account-access │ validation │ v1/Pod/default/bad-pod  │ Pass   │ Ok     │
+│────│──────────────────────────────│────────────│─────────────────────────│────────│────────│
+
+Test Summary: 2 tests passed and 0 tests failed
+```
+
+Each `postResources` entry has the following fields:
+
+| Field        | Required | Description                                                                                                                                                      |
+| ------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiVersion` | Yes      | API version passed to `resource.Post()`. Must match exactly.                                                                                                     |
+| `resource`   | Yes      | Resource passed to `resource.Post()`, such as `subjectaccessreviews`. Must match exactly.                                                                        |
+| `namespace`  | No       | Namespace passed to `resource.Post()`. Must match exactly. Omit it for calls that don't pass a namespace.                                                        |
+| `match`      | No       | Fields that the posted body must have. Other fields in the body are ignored. Keys in parentheses are CEL expressions, as shown below. Omit it to match any body. |
+| `response`   | Yes      | Object returned to the policy.                                                                                                                                   |
+
+Entries are checked in order and the first match wins, so put an entry without `match` last. If no entry matches, `resource.Post()` returns an error and the result is `error`.
+
+A key in parentheses under `match` is a CEL expression, with the posted body available as `object`. For example, this entry matches every service account in the `default` namespace:
+
+```yaml
+match:
+  (object.spec.user.startsWith('system:serviceaccount:default:')): true
+```
+
+If `match` reads a field that the posted body doesn't have, the CLI skips the entry and prints a warning. Check for a misspelled field name if you see this warning unexpectedly.
+
+:::note[Note]
+`postResources` only works offline. The CLI returns an error if the test manifest also sets `clusterResources`, or if you run `kyverno apply` with `--cluster`.
+:::
+
 ### Testing Policies with Offline HTTP Mocks and Global Context
 
 CEL policies that call an external HTTP service via `http.Get()` or `http.Post()`, or look up a `GlobalContextEntry`, can be tested offline with `kyverno test`. Starting in Kyverno CLI v1.14, `kyverno-test.yaml` accepts two optional fields — `apiCallResponses` and `globalContextEntries` — so expected external data can be declared inline for local development and CI/CD pipelines.
+
+Responses for `resource.Post()` are defined in the context file instead. See [Mocking `resource.Post()` calls](#mocking-resourcepost-calls).
 
 #### Schema overview
 
