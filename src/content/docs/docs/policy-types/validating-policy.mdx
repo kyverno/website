@@ -108,7 +108,7 @@ Kyverno skips `ValidatingAdmissionPolicy` generation (keeping enforcement on Kyv
 - A `PolicyException` referencing the policy defines [compensating controls](/docs/guides/exceptions#compensating-controls) or cannot be converted within Kubernetes CEL limits.
 - Pod controller auto-generation produces extraction-mode targets or references a custom controller whose CRD cannot be resolved yet.
 
-Once `status.generated` is `true`, background policy report results are recorded under the generated `vpol-*` and `autogen-vpol-*` `ValidatingAdmissionPolicy` names rather than the parent `ValidatingPolicy`.
+Once `status.generated` is `true`, background policy report results are recorded under the generated `vpol-*` and `autogen-vpol-*` `ValidatingAdmissionPolicy` names rather than the parent `ValidatingPolicy`. This requires the reports controller flag `--validatingAdmissionPolicyReports=true` (when `false`, no background results are recorded for these generated policies). See the [ValidatingAdmissionPolicy Reports](/docs/guides/reports#validatingadmissionpolicy-reports) guide.
 :::
 
 Here is an example of generating policies for deployments, jobs, cronjobs, and statefulsets from the `ValidatingPolicy` declaration:
