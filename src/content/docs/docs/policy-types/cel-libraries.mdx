@@ -869,7 +869,7 @@ The kyverno CEL execution environment comes with a few functions related to time
 | `time.now() - duration("24h")`                                     | Get timestamp from 24 hours ago                            |
 | `time.truncate(timestamp("2025-01-02T03:45:27Z"), duration("1h"))` | Truncate to nearest hour (returns `2025-01-02T03:00:00Z`)  |
 | `time.toCron(timestamp("2025-01-02T15:30:00Z"))`                   | Convert timestamp to cron format (returns `"30 15 2 1 4"`) |
-| `time.now() + duration("7d")`                                      | Get timestamp 7 days in the future                         |
+| `time.now() + duration("168h")`                                    | Get timestamp 7 days in the future                         |
 
 This deleting policy deletes policy exceptions that were created more than 24 hours ago and is evaluated every 10 minutes:
 
