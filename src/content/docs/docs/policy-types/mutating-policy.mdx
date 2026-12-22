@@ -353,17 +353,25 @@ spec:
           - pods
         operations:
           - CREATE
-    mutations:
-      - patchType: JSONPatch
-        jsonPatch:
-          expression: |
-            [
-              JSONPatch{
-                op: "add",
-                path: "/metadata/labels/" + jsonpatch.escapeKey("app.kubernetes.io/name"),
-                value: "my-app"
-              }
-            ]
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: |
+          has(object.metadata.labels) ?
+          [
+            JSONPatch{
+              op: "add",
+              path: "/metadata/labels/" + jsonpatch.escapeKey("app.kubernetes.io/name"),
+              value: "my-app"
+            }
+          ] :
+          [
+            JSONPatch{
+              op: "add",
+              path: "/metadata/labels",
+              value: {"app.kubernetes.io/name": "my-app"}
+            }
+          ]
 ```
 
 ## Looping with CEL Functions
@@ -769,15 +777,15 @@ spec:
         apiVersions: ['v1']
         resources: ['pods']
         operations: ['CREATE']
-mutations:
-  - patchType: ApplyConfiguration
-    applyConfiguration:
-      expression: |
-        Object{
-            metadata: Object.metadata{
-          labels: {"stage": "initial"}
-            }
-        }
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: |
+          Object{
+              metadata: Object.metadata{
+            labels: {"stage": "initial"}
+              }
+          }
 ```
 
 **Reinvocation Policy Options:**
