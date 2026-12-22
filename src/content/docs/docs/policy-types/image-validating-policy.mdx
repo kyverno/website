@@ -137,11 +137,11 @@ spec:
               -----END CERTIFICATE-----
             expression: variables.cm.data.certChain # CEL expression resolving to certificate
 
-        source: # Optional metadata to constrain image source (optional)
-          repository: 'ghcr.io/myorg/myimage' # Limit to specific image repo
-          PullSecrets: # Kubernetes secrets used to access the registry
+        source: # Optional overrides for where signatures and attestations are stored
+          repository: 'ghcr.io/myorg/signatures' # Repository to pull signatures and attestations from instead of the image's own repository
+          PullSecrets: # Secrets used to pull signatures and attestations from that repository
             - name: my-registry-secret
-          tagPrefix: 'v1.' # Restrict verification to images starting with this tag
+          tagPrefix: 'v1.' # Prefix of the signature and attestation tags (tag-based discovery)
 
         tuf:
           root:
@@ -883,6 +883,159 @@ spec:
 
 Note: To learn how to sign container images using Cosign with keyless signing, refer to the [official Cosign documentation](https://docs.sigstore.dev/cosign/signing/signing_with_containers/).
 Policies are applied cluster-wide to help secure your cluster. However, there may be times when teams or users need to test specific tools or resources. In such cases, users can use [PolicyException](/docs/guides/exceptions#policyexceptions-for-cel-policies) to bypass policies without modifying or tweaking the policies themselves. This ensures that your policies remain secure while providing the flexibility to bypass them when needed.
+
+### Cosign Signature Sources
+
+By default, Kyverno looks for signatures and attestations in the same repository as the image. The optional `source` block on a `cosign` attestor lets you point verification at a different repository or tag scheme.
+
+- `repository`: Repository to pull signatures and attestations from instead of the image's own repository.
+- `PullSecrets`: Secrets used to pull from that repository.
+- `tagPrefix`: Prefix of the signature and attestation tags (tag-based discovery).
+
+#### Signatures in a Separate Repository on the Same Registry
+
+In this example, `ghcr.io/myorg/myimage` is signed and the signature is stored in `ghcr.io/myorg/signatures` on the same registry. Sign the image with `COSIGN_REPOSITORY` pointing at the signature repository:
+
+```bash
+COSIGN_REPOSITORY=ghcr.io/myorg/signatures cosign sign --key cosign.key ghcr.io/myorg/myimage@sha256:<digest>
+```
+
+Then set `source.repository` in the policy to the same repository:
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-image-separate-repository
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: ['v1']
+        operations: ['CREATE', 'UPDATE']
+        resources: ['pods']
+  matchImageReferences:
+    - glob: 'ghcr.io/myorg/myimage*'
+  attestors:
+    - name: cosign
+      cosign:
+        key:
+          data: |
+            -----BEGIN PUBLIC KEY-----
+            ...
+            -----END PUBLIC KEY-----
+        source:
+          repository: ghcr.io/myorg/signatures
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)
+      message: 'Failed to verify image signature'
+```
+
+#### Signatures in a Different Registry with a Pull Secret
+
+When the signature repository is on a different registry and requires authentication, create a `docker-registry` secret for that registry and list it in `source.PullSecrets`. For a cluster-scoped `ImageValidatingPolicy` the secret must be in the Kyverno namespace; for a `NamespacedImageValidatingPolicy` it must be in the policy's namespace.
+
+```bash
+kubectl create secret docker-registry signature-registry-secret \
+  --docker-server=registry.example.com \
+  --docker-username=<user> \
+  --docker-password=<token> \
+  -n kyverno
+```
+
+Sign the image with cosign authenticated to the source image registry and the signature repository (the source login is only needed if the image is private), with `COSIGN_REPOSITORY` pointing at the signature repository:
+
+```bash
+cosign login registry.example.com --username=<user> --password=<token>
+cosign login ghcr.io --username=<ghcr-user> --password=<ghcr-token>
+COSIGN_REPOSITORY=registry.example.com/signatures cosign sign --key cosign.key ghcr.io/myorg/myimage@sha256:<digest>
+```
+
+Then reference the repository and secret in the policy:
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-image-other-registry
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: ['v1']
+        operations: ['CREATE', 'UPDATE']
+        resources: ['pods']
+  matchImageReferences:
+    - glob: 'ghcr.io/myorg/myimage*'
+  attestors:
+    - name: cosign
+      cosign:
+        key:
+          data: |
+            -----BEGIN PUBLIC KEY-----
+            ...
+            -----END PUBLIC KEY-----
+        source:
+          repository: registry.example.com/signatures
+          PullSecrets:
+            - name: signature-registry-secret
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)
+      message: 'Failed to verify image signature'
+```
+
+:::note
+`source.PullSecrets` is only used to access the signature repository. Credentials for the image registry itself are configured separately in `spec.credentials`.
+:::
+
+#### Signatures with a Custom Tag Prefix
+
+By default, tag-based signatures and attestations are stored with the `sha256-` tag prefix. If they were pushed with a custom tag prefix, set `source.tagPrefix` to the same prefix so Kyverno looks up the matching tags:
+
+```bash
+cosign sign --key cosign.key --attachment-tag-prefix=prod- ghcr.io/myorg/myimage@sha256:<digest>
+```
+
+Then set `source.tagPrefix` in the policy:
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-image-tag-prefix
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: ['v1']
+        operations: ['CREATE', 'UPDATE']
+        resources: ['pods']
+  matchImageReferences:
+    - glob: 'ghcr.io/myorg/myimage*'
+  attestors:
+    - name: cosign
+      cosign:
+        key:
+          data: |
+            -----BEGIN PUBLIC KEY-----
+            ...
+            -----END PUBLIC KEY-----
+        source:
+          tagPrefix: prod-
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)
+      message: 'Failed to verify image signature'
+```
+
+:::note
+The `--attachment-tag-prefix` flag is deprecated in cosign in favor of OCI referrers, but is still supported for tag-based discovery.
+:::
 
 ### Sigstore Trusted Root
 
