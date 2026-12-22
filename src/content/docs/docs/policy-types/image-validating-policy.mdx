@@ -247,6 +247,11 @@ spec:
     verifyDigest: true # Ensures that images are verified with a digest instead of tags.
 ```
 
+Both `mutateDigest` and `verifyDigest` default to `true`, though they apply at different stages:
+
+- **`mutateDigest`**: Runs only during admission mutation (`HandleMutating`). Background scans do not mutate existing resources in the cluster.
+- **`verifyDigest`**: Runs during **both** admission validation and [background scans](/docs/guides/reports#background-scans) (unless `spec.evaluation.background.enabled` is set to `false`). If an existing resource uses a tag without a digest (for example, created before the policy was applied), background scans will report a policy failure (`image ... does not have a digest`) unless the resource uses digest-pinned images or `verifyDigest: false` is configured.
+
 ### credentials
 
 Credentials specify the authentication information required to securely access and interact with a private registry. The `credentials` field supports two mechanisms: ambient cloud credential **providers** and Kubernetes **secrets** containing registry login data.
