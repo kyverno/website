@@ -137,6 +137,10 @@ export const supportLinks = [
     href: 'https://learn.kodekloud.com/courses?search=kyverno',
     text: 'Kodekloud',
   },
+  {
+    href: 'https://todea.co.kr/en/blog/kyverno-explained',
+    text: 'Todea',
+  },
 ]
 
 export const ResourcesLinks = [
