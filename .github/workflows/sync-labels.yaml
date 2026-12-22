@@ -24,7 +24,7 @@ jobs:
       issues: write
       checks: read
       actions: read
-    uses: kyverno/assistant/.github/workflows/pr-management.yml@923ea7a4d2c3e658ace635bab8928091c07bf229
+    uses: kyverno/assistant/.github/workflows/pr-management.yml@2683cdbf9b3429d56ef99f0f6a8d789fd20bd04c
     with:
       mode: sync-labels
       dry-run: ${{ inputs.dry_run && 'true' || 'false' }}
