@@ -32,6 +32,10 @@ For Pods, Jobs, CronJobs, Deployments, StatefulSets, DaemonSets, ReplicaSets and
 
 Each extractor is available in CEL by its name, for example `images.imageVolumes`. Image volumes are pulled from a registry like container images, so their references go through `matchImageReferences` and `validationConfigurations` the same way: a policy that matches `*` with `required` or `verifyDigest` set also applies to image volumes, and `mutateDigest` pins their references to digests.
 
+:::note[Note]
+The `imageVolumes` extractor and the built-in extraction for ReplicationControllers are supported from Kyverno 1.20.1. Earlier releases do not read `volumes[].image.reference`, so a policy on those releases neither checks nor pins image volumes.
+:::
+
 For example, this policy declaration will process the image specified in the `imageReference` field:
 
 ```yaml
