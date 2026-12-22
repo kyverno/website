@@ -189,7 +189,7 @@ spec:
   validations:
     - expression: >-
         variables.externalData.metadata.labels.app == object.metadata.labels.app
-      messageExpression: "'only create pod with labels, variables.get.metadata.labels.app: ' + string(variables.get.metadata.labels.app)"
+      messageExpression: "'only create pod with labels, variables.externalData.metadata.labels.app: ' + string(variables.externalData.metadata.labels.app)"
 ```
 
 The following sample sends a `POST` request with a payload to an external service:
