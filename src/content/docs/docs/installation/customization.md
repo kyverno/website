@@ -105,6 +105,19 @@ $ kubectl -n kyverno get secret kyverno-svc.kyverno.svc.kyverno-tls-ca -o jsonpa
         Public Key Algorithm: id-ecPublicKey
 ```
 
+##### Changing `tlsKeyAlgorithm` on an existing installation
+
+When you change `tlsKeyAlgorithm` on an existing Kyverno installation, Kyverno performs a graceful two-step migration instead of replacing the active CA immediately:
+
+1. **Dual-CA phase:** Kyverno adds a new CA generated with the new key algorithm alongside the existing CA in the CA bundle.
+2. **Serving certificate cutover:** At least 12 hours later, Kyverno re-issues the serving certificate using the new CA.
+
+If the current certificates are already close to expiry when `tlsKeyAlgorithm` is changed, Kyverno renews them with the old key first before starting the migration.
+
+:::note[Note]
+Any external component that pins the Kyverno CA bundle (for example, a webhook client) must be updated to use the updated CA bundle so it trusts the new CA before the serving certificate rotates. The metrics endpoint is not part of this migration: its CA keeps the stored key, so a metrics scraper that pins that CA has nothing to update when the key algorithm changes.
+:::
+
 #### Custom certificates
 
 You can install your own CA-signed certificate, or generate a self-signed CA and use it to sign certificates for admission and cleanup controllers. Once you have a CA and X.509 certificate-key pairs, you can install these as Kubernetes Secrets in your cluster. If Kyverno finds these Secrets, it uses them, otherwise it will fall back on the default certificate management method. When you bring your own certificates, it is your responsibility to manage the regeneration/rotation process.
