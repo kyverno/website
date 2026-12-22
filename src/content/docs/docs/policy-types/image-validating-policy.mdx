@@ -304,7 +304,7 @@ When verifying images or attestations stored in private Amazon ECR repositories 
 
 1. **Attach the IAM role to both controller ServiceAccounts and configure the trust policy:** Both `kyverno-admission-controller` (for admission checks) and `kyverno-reports-controller` (when background scanning or policy reports evaluate `ImageValidatingPolicy`) need the `eks.amazonaws.com/role-arn` ServiceAccount annotation so `AWS_ROLE_ARN` and `AWS_WEB_IDENTITY_TOKEN_FILE` are injected into their pods. Ensure pod service account token mounting remains enabled (`automountServiceAccountToken: true`, which is the default on the Helm Deployment specs).
 
-   In the IAM role trust policy for your EKS OIDC provider, allow both controller ServiceAccount subjects (`system:serviceaccount:kyverno:kyverno-admission-controller` and `system:serviceaccount:kyverno:kyverno-reports-controller`):
+   In the IAM role trust policy for your EKS OIDC provider, allow both controller ServiceAccount subjects (replace `kyverno` and the ServiceAccount names in both `sub` values if you installed Kyverno in a different namespace or with custom release/ServiceAccount names):
 
 ```json
 {
@@ -355,7 +355,7 @@ When verifying images or attestations stored in private Amazon ECR repositories 
 }
 ```
 
-3. **Mount a writable cache directory at `/home/nonroot/.ecr`:** Kyverno controller containers run as a non-root user (`65534`) with `readOnlyRootFilesystem: true`. The Amazon ECR credential helper caches tokens under `/home/nonroot/.ecr`; without a writable mount owned by UID/GID `65534`, controllers log credential-cache write errors and re-fetch authorization tokens on every check. Set `podSecurityContext.fsGroup: 65534` so the mounted `emptyDir` is writable by the non-root container, and configure the cache volume on both controllers in Helm values:
+3. **Mount a writable cache directory and set `AWS_ECR_CACHE_DIR`:** Kyverno controller containers run as a non-root user (`65534`) with `readOnlyRootFilesystem: true` and without `HOME=/home/nonroot`. Setting `AWS_ECR_CACHE_DIR=/home/nonroot/.ecr` ensures the Amazon ECR credential helper writes cached tokens to the mounted directory (instead of falling back to `/` or disabling caching when `HOME` is unset), and setting `podSecurityContext.fsGroup: 65534` makes the `emptyDir` volume writable by UID/GID `65534` so controllers do not log cache write errors or re-fetch authorization tokens on every check. Configure this on both controllers in Helm values:
 
 ```yaml
 admissionController:
@@ -366,6 +366,10 @@ admissionController:
       automountServiceAccountToken: true
       annotations:
         eks.amazonaws.com/role-arn: arn:aws:iam::<account-id>:role/<kyverno-ecr-role>
+  container:
+    extraEnvVars:
+      - name: AWS_ECR_CACHE_DIR
+        value: /home/nonroot/.ecr
   extraVolumes:
     - name: ecr-cache
       emptyDir: {}
@@ -381,6 +385,9 @@ reportsController:
       automountServiceAccountToken: true
       annotations:
         eks.amazonaws.com/role-arn: arn:aws:iam::<account-id>:role/<kyverno-ecr-role>
+  extraEnvVars:
+    - name: AWS_ECR_CACHE_DIR
+      value: /home/nonroot/.ecr
   extraVolumes:
     - name: ecr-cache
       emptyDir: {}
@@ -390,7 +397,7 @@ reportsController:
 ```
 
 :::note[Deployment patch alternative]
-If you manage Kyverno manifests with Kustomize instead of Helm values, patch each controller separately because their container names differ: target container `kyverno` in Deployment `kyverno-admission-controller` and container `controller` in Deployment `kyverno-reports-controller`, setting pod `spec.securityContext.fsGroup: 65534` along with the `emptyDir` volume and `mountPath: /home/nonroot/.ecr`.
+If you manage Kyverno manifests with Kustomize instead of Helm values, patch each controller separately because their container names differ: target container `kyverno` in Deployment `kyverno-admission-controller` and container `controller` in Deployment `kyverno-reports-controller`, setting pod `spec.securityContext.fsGroup: 65534`, `AWS_ECR_CACHE_DIR=/home/nonroot/.ecr`, and the `emptyDir` volume with `mountPath: /home/nonroot/.ecr`.
 :::
 
 Then set `providers: [amazon]` on the policy:
