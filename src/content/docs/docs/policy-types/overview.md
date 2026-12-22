@@ -28,8 +28,8 @@ Namespaced policies let namespace admins author policies for their own namespace
 While they are disabled:
 
 - Kyverno does not load or enforce them, and queued background work for them is dropped.
-- Creating a new namespaced policy, or changing the spec of an existing one, is denied. Labeling and deleting still work, so existing ones can be cleaned up.
-- The aggregated namespace admin role no longer grants write access to them.
+- Creating a namespaced policy that Kyverno would evaluate, or changing the spec of one so that Kyverno would evaluate it, is denied. Policies whose evaluation mode hands them to another engine, such as Kyverno Authz, are still admitted. Labeling and deleting still work, so existing ones can be cleaned up.
+- With the global Helm value `features.namespacedPolicies.enabled=false`, the aggregated namespace admin role no longer grants write access to them. The role follows only the global value: per-controller overrides and the container flag don't change it.
 - Existing namespaced policies are kept, but report `ready: false` with a `NamespacedPoliciesEnabled=False` condition. `NamespacedValidatingPolicy`, `NamespacedMutatingPolicy` and `NamespacedImageValidatingPolicy` are only marked when Kyverno evaluates them, not when their evaluation mode hands them to another engine such as Kyverno Authz.
 
 `helm install` and `helm upgrade` fail when namespaced policies that Kyverno evaluates exist on the cluster while they would be disabled, so enforcement isn't dropped silently. Set `upgrade.acknowledgeNamespacedPoliciesNotEnforced=true` to proceed anyway. The check also runs as a pre-install/pre-upgrade hook Job (`upgrade.namespacedPolicyCheck.enabled`), for GitOps tools that don't evaluate Helm's `lookup`.
