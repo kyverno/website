@@ -2112,7 +2112,7 @@ In this example, we will test a policy that validates a Pod's name against a val
 
 First, let's define a policy named `check-pod-name-from-configmap`. This policy uses `resource.Get()` to fetch a ConfigMap named `policy-cm` and then checks if the incoming Pod's name matches the `name` key in the ConfigMap's data.
 
-Policy manifest (`check-pod-name-from-configmap.yaml`):
+Policy manifest (`policy.yaml`):
 
 ```yaml
 # policy.yaml
@@ -2198,18 +2198,17 @@ metadata:
 policies:
   - policy.yaml
 resources:
-  - pod1.yaml
-  - pod2.yaml
+  - pods.yaml
 results:
   - isValidatingPolicy: true
     kind: Pod
-    policy: disallow-host-path
+    policy: check-pod-name-from-configmap
     resources:
       - bad-pod
     result: fail
   - isValidatingPolicy: true
     kind: Pod
-    policy: disallow-host-path
+    policy: check-pod-name-from-configmap
     resources:
       - good-pod
     result: pass
@@ -2227,12 +2226,12 @@ Loading test  ( kyverno-test.yaml ) ...
   Applying 1 policy to 2 resources with 0 exceptions ...
   Checking results ...
 
-│────│────────────────────│──────│─────────────────────────│────────│────────│
-│ ID │ POLICY             │ RULE │ RESOURCE                │ RESULT │ REASON │
-│────│────────────────────│──────│─────────────────────────│────────│────────│
-│ 1  │ disallow-host-path │      │ v1/Pod/default/bad-pod  │ Pass   │ Ok     │
-│ 2  │ disallow-host-path │      │ v1/Pod/default/good-pod │ Pass   │ Ok     │
-│────│────────────────────│──────│─────────────────────────│────────│────────│
+│────│───────────────────────────────│────────────│─────────────────────────│────────│────────│
+│ ID │ POLICY                        │ RULE       │ RESOURCE                │ RESULT │ REASON │
+│────│───────────────────────────────│────────────│─────────────────────────│────────│────────│
+│ 1  │ check-pod-name-from-configmap │ validation │ v1/Pod/default/bad-pod  │ Pass   │ Ok     │
+│ 2  │ check-pod-name-from-configmap │ validation │ v1/Pod/default/good-pod │ Pass   │ Ok     │
+│────│───────────────────────────────│────────────│─────────────────────────│────────│────────│
 
 Test Summary: 2 tests passed and 0 tests failed
 ```
