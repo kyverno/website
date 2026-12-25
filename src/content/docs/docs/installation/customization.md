@@ -290,6 +290,8 @@ Since there are multiple controllers each with their own ServiceAccount, grantin
 | reports-controller    | view, list, watch                         | Policy Reports    |
 | cleanup-controller    | delete, view, list, watch                 | Cleanup Policies  |
 
+For `MutatingPolicy` mutate-existing rules (`spec.evaluation.mutateExisting.enabled: true`), live trigger verification also requires `get` permission on the triggering resource; see [Background Controller RBAC for Live Trigger Verification](/docs/policy-types/mutating-policy#background-controller-rbac-for-live-trigger-verification) for details and examples.
+
 For example, if a new Kyverno generate policy requires that Kyverno be able to create and update Deployments, new permissions need to be provided. Generate rules are handled by the background controller and so it will be necessary to create a new ClusterRole and assign it the aggregation labels specific to the background controller in order for those permissions to take effect.
 
 This sample ClusterRole provides the Kyverno background controller additional permissions to create Deployments:
