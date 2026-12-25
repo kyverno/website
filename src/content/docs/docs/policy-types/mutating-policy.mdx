@@ -442,6 +442,53 @@ MutatingPolicy supports background processing to mutate existing resources in th
 
 2. **Custom Permissions**: Custom permissions are almost always required. Because these mutations occur on existing resources and not during an AdmissionReview, Kyverno may need additional permissions which it does not have by default. See the section on [customizing permissions](/docs/installation/customization#customizing-permissions) for how to grant additional permissions to the Kyverno background controller's ServiceAccount. Kyverno will perform these permissions checks when a mutate existing policy is installed.
 
+### Background Controller RBAC for Live Trigger Verification
+
+When evaluating `MutatingPolicy` mutate-existing rules (`spec.evaluation.mutateExisting.enabled: true`), the background controller reads the live trigger resource from the Kubernetes API to verify its persisted state before applying mutations (introduced in [kyverno/kyverno#19169](https://github.com/kyverno/kyverno/pull/19169)). This applies to both static (`targetMatchConstraints.resourceRules`) and expression (`targetMatchConstraints.expression`) targets where live verification is performed.
+
+Previously, static-target policies did not need to read the trigger resource. The default background controller `ClusterRole` (`<fullname>:background-controller:core`) only grants read access to core `namespaces` and `configmaps` (along with Kyverno, policy, report, and event resources) and does not include `get` permissions for every trigger resource type, such as `Secrets`, `Roles`, or `RoleBindings`.
+
+When upgrading existing Kyverno installations, administrators may need to grant additional read permissions to the background controller for the resources that trigger their mutate-existing policies. Grant only the minimum required permissions using Kyverno's RBAC aggregation mechanism.
+
+For example, if mutate-existing policies are triggered by `Secrets`, `Roles`, or `RoleBindings`, the following `ClusterRole` grants the required `get` permissions:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno-background-controller-trigger-read
+  labels:
+    rbac.kyverno.io/aggregate-to-background-controller: 'true'
+rules:
+  - apiGroups: ['']
+    resources: ['secrets']
+    verbs: ['get']
+  - apiGroups: ['rbac.authorization.k8s.io']
+    resources: ['roles', 'rolebindings']
+    verbs: ['get']
+```
+
+Customize the API groups and resources in this example to match the trigger resources used by your policies. For ordinary named triggers, `DELETE` triggers, and subresource triggers (such as `deployments/scale`), only `get` permission is required on the corresponding resource or subresource. The `list` verb is only needed if a trigger carries a UID without a resource name; avoid granting unnecessary `list`, `watch`, or wildcard permissions.
+
+If you install Kyverno with Helm, you can also configure these extra rules using:
+
+- `backgroundController.rbac.clusterRole.extraResources` (creates an additional aggregated `ClusterRole`)
+- `backgroundController.rbac.coreClusterRole.extraResources` (adds rules directly to the core background controller `ClusterRole`)
+
+See [customizing permissions](/docs/installation/customization#customizing-permissions) for more details on Kyverno RBAC aggregation.
+
+If the background controller lacks permission to read a trigger resource, live verification fails with a `Forbidden` error and the target mutation does not proceed. Authorization failures follow the normal `UpdateRequest` retry limit rather than the extended retry window used while waiting for an unverified trigger to persist. When a `Forbidden` error exhausts that retry limit and the `UpdateRequest` is dropped, Kyverno emits a `PolicyError` warning event referencing the policy and trigger resource.
+
+:::note[Current limitations]
+Because mutate-existing `UpdateRequest`s are currently created during the mutating admission phase:
+
+- Named `CREATE` requests without a UID are verified by name.
+- `generateName` `CREATE` requests (without a name or UID) still fall back to the admission payload for static-target policies to preserve compatibility; expression-target policies fail closed without evaluating the unverified payload.
+- `UPDATE` verification checks that the live `resourceVersion` has changed from the pre-update object when present, leaving some `resourceVersion` correlation edge cases.
+
+The architectural follow-up to move `mutateExisting` `UpdateRequest` creation to the validating phase is tracked in [kyverno/kyverno#19445](https://github.com/kyverno/kyverno/issues/19445).
+:::
+
 ### Same Trigger and Target
 
 When the trigger and target are the same resource type, the policy will mutate ALL existing resources of that type when a trigger occurs:
