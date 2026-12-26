@@ -199,7 +199,7 @@ COSIGN_EXPERIMENTAL=1 cosign verify-attestation \
   --type slsaprovenance ghcr.io/kyverno/kyverno:<release_tag> | jq .payload -r | base64 --decode | jq
 ```
 
-For v2.x of Cosign, use the following command. The generator workflow is shared by every project that uses it, so the repository and ref checks are what tie the provenance to Kyverno's own release.
+For v2.x of Cosign, use the following command. The generator workflow is shared by every project that uses it, so the repository and ref checks are what tie the provenance to Kyverno's own release. The provenance is stored with the image, not in `ghcr.io/kyverno/signatures`, so run `unset COSIGN_REPOSITORY` first if you exported it for the signature checks above.
 
 ```sh
 cosign verify-attestation --type slsaprovenance \
