@@ -115,12 +115,12 @@ COSIGN_EXPERIMENTAL=1 cosign verify ghcr.io/kyverno/charts/kyverno:<release_tag>
 ```sh
 # Verify an image
 cosign verify ghcr.io/kyverno/kyverno:<release_tag> \
-  --certificate-identity-regexp="https://github.com/kyverno/kyverno/.github/workflows/release.yaml@refs/tags/*" \
+  --certificate-identity="https://github.com/kyverno/kyverno/.github/workflows/release-publish.yaml@refs/tags/<release_tag>" \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com" | jq
 
 # Verify the kubernetes install manifest
 cosign verify ghcr.io/kyverno/manifests/kyverno:<release_tag> \
-  --certificate-identity-regexp="https://github.com/kyverno/kyverno/.github/workflows/release.yaml@refs/tags/*" \
+  --certificate-identity="https://github.com/kyverno/kyverno/.github/workflows/release-publish.yaml@refs/tags/<release_tag>" \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com" | jq
 
 # Verify the kyverno helm chart
@@ -128,6 +128,10 @@ cosign verify ghcr.io/kyverno/charts/kyverno:<release_tag> \
   --certificate-identity-regexp="https://github.com/kyverno/kyverno/.github/workflows/helm-release.yaml@refs/tags/*" \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com" | jq
 ```
+
+Releases on the 1.19 line and older are signed by the `release.yaml` workflow: for those, use `release.yaml` in place of `release-publish.yaml` in the image and manifest commands.
+
+A release can also be started from its release branch instead of a pushed tag, as v1.20.1-rc.1 was. Its certificate then names the branch: use `refs/heads/release-1.20` in place of `refs/tags/<release_tag>` in the image, manifest and provenance commands.
 
 </TabItem>
 </Tabs>
@@ -182,13 +186,15 @@ The following checks were performed on each of these signatures:
 ]
 ```
 
-Note that the important fields to verify in the output are `optional.Issuer` and `optional.Subject`. If Issuer and Subject do not match the values shown above, the image is not genuine.
+Note that the important fields to verify in the output are `optional.Issuer` and `optional.Subject`. The example shows v1.11.2, signed by `release.yaml`; on the 1.20 line and newer the Subject is `https://github.com/kyverno/kyverno/.github/workflows/release-publish.yaml@refs/tags/<release_tag>`, or ends in `@refs/heads/release-<major>.<minor>` for a release started from its branch. If Issuer and Subject match none of these values for your release, the image is not genuine.
 
 All Kyverno images can be verified.
 
 ## Verifying Provenance
 
 Kyverno creates and attests to the provenance of its builds using the [SLSA standard](https://slsa.dev/provenance/v1.0) and meets the SLSA [Level 3](https://slsa.dev/spec/v1.0/levels) specification. The attested provenance may be verified using the `cosign` tool.
+
+The provenance is stored with the image, not in `ghcr.io/kyverno/signatures`, so run `unset COSIGN_REPOSITORY` first if you exported it for the signature checks above.
 
 For v1.x of Cosign, use the following command.
 
@@ -197,12 +203,14 @@ COSIGN_EXPERIMENTAL=1 cosign verify-attestation \
   --type slsaprovenance ghcr.io/kyverno/kyverno:<release_tag> | jq .payload -r | base64 --decode | jq
 ```
 
-For v2.x of Cosign, use the following command.
+For v2.x of Cosign, use the following command. The generator workflow is shared by every project that uses it, so the repository and ref checks are what tie the provenance to Kyverno's own release.
 
 ```sh
 cosign verify-attestation --type slsaprovenance \
-  --certificate-identity-regexp="https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@refs/tags/*" \
+  --certificate-identity-regexp="^https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@refs/tags/v[0-9.]+$" \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
+  --certificate-github-workflow-repository="kyverno/kyverno" \
+  --certificate-github-workflow-ref="refs/tags/<release_tag>" \
   ghcr.io/kyverno/kyverno:<release_tag> | jq .payload -r | base64 --decode | jq
 ```
 
