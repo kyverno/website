@@ -186,7 +186,7 @@ The following checks were performed on each of these signatures:
 ]
 ```
 
-Note that the important fields to verify in the output are `optional.Issuer` and `optional.Subject`. The example shows v1.11.2, signed by `release.yaml`; on the 1.20 line and newer the Subject is `https://github.com/kyverno/kyverno/.github/workflows/release-publish.yaml@refs/tags/<release_tag>`, or ends in `@refs/heads/release-<major>.<minor>` for a release started from its branch. If Issuer and Subject match none of these values for your release, the image is not genuine.
+Note that the important fields to verify in the output are `optional.Issuer` and `optional.Subject`. The example shows v1.11.2, signed by `release.yaml`; on the 1.20 line and newer the Subject is `https://github.com/kyverno/kyverno/.github/workflows/release-publish.yaml@refs/tags/<release_tag>`, or `https://github.com/kyverno/kyverno/.github/workflows/release-publish.yaml@refs/heads/release-<major>.<minor>` for a release started from its branch. If Issuer and Subject match none of these values for your release, the image is not genuine.
 
 All Kyverno images can be verified.
 
