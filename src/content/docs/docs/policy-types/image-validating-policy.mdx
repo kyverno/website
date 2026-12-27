@@ -100,7 +100,7 @@ spec:
           trustedRoot:
             expression: variables.githubTrustedRoot # CEL expression resolving to trusted root JSON
           roots:
-            | # Roots is an optional set of PEM encoded trusted root certificates. If not provided, the system roots are used.
+            | # Roots is an optional set of PEM encoded trusted root certificates. If not provided, the Fulcio roots from TUF or trustedRoot are used.
             -----BEGIN CERTIFICATE-----
             ...
             -----END CERTIFICATE-----
@@ -975,6 +975,7 @@ spec:
       message: 'Failed to verify image signature with custom Fulcio CA'
 ```
 
-- Provide `roots` as raw PEM-encoded `CERTIFICATE` blocks. If `roots` is omitted, Kyverno falls back to the Fulcio root certificates loaded from TUF or `trustedRoot`.
+- Provide `roots` as raw PEM-encoded `CERTIFICATE` blocks. If `roots` is omitted, Kyverno falls back to the Fulcio root certificates loaded from TUF or `trustedRoot` (matching the default keyless behavior).
 - Use `keyless.roots` when you only need to trust a custom Fulcio CA certificate chain, and use `cosign.trustedRoot` when you want to supply the full Sigstore `trusted_root.json` bundle (including Fulcio, Rekor, and CT log trust material) without contacting TUF.
-- If your custom Fulcio instance does not embed Signed Certificate Timestamps (SCTs) or does not log entries to a transparency log, configure `ctlog` accordingly (for example, `insecureIgnoreSCT: true` or your private `ctlog.url`, `rekorPubKey`, and `ctLogPubKey`).
+- If your custom Fulcio instance does not embed Signed Certificate Timestamps (SCTs), set `ctlog.insecureIgnoreSCT: true`. If your private Sigstore setup uses its own transparency log, configure `ctlog.url`, `ctlog.rekorPubKey`, and `ctlog.ctLogPubKey` (or supply `cosign.trustedRoot`).
+- If signatures are intentionally not recorded in a transparency log at all, you must set `ctlog.insecureIgnoreTlog: true` independently of `ctlog.insecureIgnoreSCT` and any private `ctlog.url`. Note that enabling `ctlog.insecureIgnoreTlog: true` disables transparency-log verification and removes log-based tamper-evidence guarantees, so use it only for testing or intentionally unlogged workflows.
