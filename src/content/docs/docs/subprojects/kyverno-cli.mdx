@@ -75,6 +75,48 @@ make build-cli
 sudo mv ./cmd/cli/kubectl-kyverno/kubectl-kyverno /usr/local/bin/
 ```
 
+## Shell Completion
+
+The Kyverno CLI supports shell autocompletion for commands, flags, and supported output-format values across `bash`, `zsh`, `fish`, and `powershell`. To generate and load completion scripts, see the [`kyverno completion`](/docs/kyverno-cli/reference/kyverno_completion/) command reference.
+
+For example, enable completion for your current shell session:
+
+```sh
+# Bash
+source <(kyverno completion bash)
+
+# Zsh
+source <(kyverno completion zsh)
+```
+
+### Completing Output Format Flags
+
+:::note[Availability]
+Shell completion for output-format flag values was added on `main` after `v1.20.0` (available in `main` builds and upcoming releases).
+:::
+
+Once shell completion is enabled, pressing `Tab` on output-format flags suggests only the supported format names instead of falling back to local filenames:
+
+| Command           | Flag / Shorthand        | Supported format suggestions        |
+| ----------------- | ----------------------- | ----------------------------------- |
+| `kyverno version` | `--output`, `-o`        | `json`, `yaml`                      |
+| `kyverno test`    | `--output-format`, `-o` | `json`, `yaml`, `markdown`, `junit` |
+
+Prefix matching is case-sensitive and works with both `--flag=value` and separate `--flag value` (or shorthand `-o value`) syntax:
+
+```sh
+# Complete a unique prefix to junit
+kyverno test . --output-format=ju<Tab>
+# -> kyverno test . --output-format=junit
+
+# List matching candidates for a shared prefix (suggests json and junit)
+kyverno test . --output-format=j<Tab>
+
+# Complete using a space-separated value or the -o shorthand
+kyverno test . --output-format m<Tab>
+kyverno version -o y<Tab>
+```
+
 ## Apply Command
 
 The `apply` command evaluates supported CEL-based Kyverno policies and Kubernetes-native admission policies against resource manifests, or against resources in a cluster when `--cluster` is specified. It can also show mutations and generate policy reports for supported policy types.
