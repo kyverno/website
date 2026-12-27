@@ -936,3 +936,45 @@ The `trustedRoot` field lets you provide the full Sigstore trusted root JSON to 
 :::note[Note]
 `extractPayload()` requires prior attestation verification via `verifyAttestationSignatures()`. If not verified, it will return an error.
 :::
+
+### Custom Fulcio CA Roots
+
+When running a private Sigstore or custom Fulcio instance signed by an internal or untrusted CA, set `cosign.keyless.roots` to one or more PEM-encoded CA certificates. Kyverno uses these certificates as the root CA pool for keyless verification instead of the default Fulcio roots. The same `roots` field applies when verifying both container image signatures (`verifyImageSignatures`) and in-toto attestations (`verifyAttestationSignatures`).
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-custom-fulcio-ca
+spec:
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: ['v1']
+        operations: ['CREATE', 'UPDATE']
+        resources: ['pods']
+  matchImageReferences:
+    - glob: 'registry.example.com/myorg/*'
+  attestors:
+    - name: private-fulcio
+      cosign:
+        keyless:
+          identities:
+            - issuer: 'https://oidc.example.com'
+              subjectRegExp: '.*@example\.com$'
+          roots: |
+            -----BEGIN CERTIFICATE-----
+            MIIC...
+            -----END CERTIFICATE-----
+        ctlog:
+          url: 'https://rekor.sigstore.dev'
+          insecureIgnoreSCT: true
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors['private-fulcio']])).all(e, e > 0)
+      message: 'Failed to verify image signature with custom Fulcio CA'
+```
+
+- Provide `roots` as raw PEM-encoded `CERTIFICATE` blocks. If `roots` is omitted, Kyverno falls back to the Fulcio root certificates loaded from TUF or `trustedRoot`.
+- Use `keyless.roots` when you only need to trust a custom Fulcio CA certificate chain, and use `cosign.trustedRoot` when you want to supply the full Sigstore `trusted_root.json` bundle (including Fulcio, Rekor, and CT log trust material) without contacting TUF.
+- If your custom Fulcio instance does not embed Signed Certificate Timestamps (SCTs) or does not log entries to a transparency log, configure `ctlog` accordingly (for example, `insecureIgnoreSCT: true` or your private `ctlog.url`, `rekorPubKey`, and `ctLogPubKey`).
