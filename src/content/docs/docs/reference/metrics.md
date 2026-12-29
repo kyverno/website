@@ -687,17 +687,17 @@ The admission controller reports which `policies.kyverno.io` `PolicyException` r
 
 #### Metric Value
 
-- `kyverno_policy_exception_info`: Gauge - Always `1`. There is one series for each exception and policy listed in `spec.policyRefs`.
+- `kyverno_policy_exception_info`: Gauge - Always `1`. There is one series for each exception and distinct policy reference in `spec.policyRefs`, so duplicate references count once. An exception without policy references has one series with empty `policy_kind` and `policy_name` labels.
 - `kyverno_policy_exception_expires_at`: Gauge - The time the exception expires, in Unix seconds. Only exceptions that set `spec.expiresAt` have this metric.
 
 #### Metric Labels
 
-| Label               | Allowed Values                             | Description                                                                         |
-| ------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
-| exception_namespace |                                            | Namespace of the exception                                                          |
-| exception_name      |                                            | Name of the exception                                                               |
-| policy_kind         | "ValidatingPolicy", "MutatingPolicy", etc. | Kind of the policy the exception refers to. Only on `kyverno_policy_exception_info` |
-| policy_name         |                                            | Name of the policy the exception refers to. Only on `kyverno_policy_exception_info` |
+| Label               | Allowed Values | Description                                                                                                                                     |
+| ------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| exception_namespace |                | Namespace of the exception                                                                                                                      |
+| exception_name      |                | Name of the exception                                                                                                                           |
+| policy_kind         |                | The `kind` value from the policy reference, such as `ValidatingPolicy` or `NamespacedValidatingPolicy`. Only on `kyverno_policy_exception_info` |
+| policy_name         |                | Name of the policy the exception refers to. Only on `kyverno_policy_exception_info`                                                             |
 
 #### Enabling the metrics
 
@@ -709,6 +709,7 @@ Kyverno looks for the `PolicyException` CRD only when the admission controller s
 
 - An exception being listed doesn't mean that it applies. The policy it refers to may not exist, or Kyverno may not accept exceptions from that Namespace. The metrics also don't count how often an exception is used.
 - Expired exceptions stay in `kyverno_policy_exception_info` until they are deleted.
+- The number of series grows with the number of exceptions and the policies they refer to.
 - Legacy `kyverno.io` exceptions are not included.
 - Every admission controller replica reports the same series. Use `max` instead of `sum` to avoid counting an exception more than once. If you collect metrics from several clusters, add your cluster label to each `by` clause.
 - The list can be incomplete for a short time while an admission controller replica starts.
