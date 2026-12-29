@@ -162,6 +162,8 @@ To run Kyverno without internet access:
 2. Leave `features.tuf.enabled`, tracing, and OpenTelemetry metrics off, or point them at internal services.
 3. Mirror the images your policies verify, along with their signatures and attestations.
 4. Set `trustedRoot` or `tuf.mirror` on each Cosign attestor, or use a key with `ctlog.insecureIgnoreTlog: true`.
-5. Block outbound traffic with network policies. See the [egress requirements](/docs/guides/security#networking) for examples.
+5. If a Cosign attestor uses `key.kms`, replace it with the public key, or use a key management service that Kyverno can reach inside your network.
+6. If you verify Notary signatures, make the OCSP and CRL endpoints listed in the signing certificates reachable inside your network.
+7. Block outbound traffic with network policies. See the [egress requirements](/docs/guides/security#networking) for examples.
 
 If the cluster reaches the internet through a proxy, see [Proxy](/docs/installation/customization#proxy).
