@@ -348,6 +348,8 @@ Egress requirements are shared across all four controllers:
 - **OCI registries** for [image verification](/docs/policy-types/image-validating-policy) and [image metadata lookups](/docs/policy-types/cel-libraries#image-library)
 - **External HTTPS endpoints** for [global context sources](/docs/policy-types/global-context-caching) and the [CEL HTTP library](/docs/policy-types/cel-libraries#http-library). If you use plain HTTP for either, add a port 80 rule to the egress policy below.
 
+For every external service Kyverno can contact and how to avoid it, see [External Dependencies](/docs/installation/external-dependencies).
+
 The samples use the labels from a default install, where `app.kubernetes.io/instance` and `app.kubernetes.io/part-of` are both `kyverno`. If you used a different release name, these values will differ. Check the actual labels on your pods and copy them into the manifests before applying:
 
 ```sh
