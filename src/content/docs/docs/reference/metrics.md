@@ -674,6 +674,68 @@ Counter - An only-increasing integer representing the number of errors encounter
 
 ---
 
+## Policy Exception Metrics
+
+### Policy Exception Inventory
+
+The admission controller reports which `policies.kyverno.io` `PolicyException` resources exist in the cluster and when they expire. These metrics are available from Kyverno v1.20.1.
+
+#### Metric Name(s)
+
+- `kyverno_policy_exception_info`
+- `kyverno_policy_exception_expires_at`
+
+#### Metric Value
+
+- `kyverno_policy_exception_info`: Gauge - Always `1`. There is one series for each exception and distinct policy reference in `spec.policyRefs`, so duplicate references count once. An exception without policy references has one series with empty `policy_kind` and `policy_name` labels.
+- `kyverno_policy_exception_expires_at`: Gauge - The time the exception expires, in Unix seconds. Only exceptions that set `spec.expiresAt` have this metric.
+
+#### Metric Labels
+
+| Label               | Allowed Values | Description                                                                                                                                     |
+| ------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| exception_namespace |                | Namespace of the exception                                                                                                                      |
+| exception_name      |                | Name of the exception                                                                                                                           |
+| policy_kind         |                | The `kind` value from the policy reference, such as `ValidatingPolicy` or `NamespacedValidatingPolicy`. Only on `kyverno_policy_exception_info` |
+| policy_name         |                | Name of the policy the exception refers to. Only on `kyverno_policy_exception_info`                                                             |
+
+#### Enabling the metrics
+
+Kyverno reports these metrics when both [policy exceptions](/docs/guides/exceptions) and metrics are enabled. Policy exceptions are disabled by default. To hide exceptions in certain Namespaces, or to disable the metrics, see [Configuring the metrics](/docs/guides/monitoring#configuring-the-metrics).
+
+Kyverno looks for the `PolicyException` CRD only when the admission controller starts. If the CRD is missing or the check fails, restart the admission controller after you fix the problem.
+
+#### Interpreting the metrics
+
+- An exception being listed doesn't mean that it applies. The policy it refers to may not exist, or Kyverno may not accept exceptions from that Namespace. The metrics also don't count how often an exception is used.
+- Expired exceptions stay in `kyverno_policy_exception_info` until they are deleted.
+- The number of series grows with the number of exceptions and the policies they refer to.
+- Legacy `kyverno.io` exceptions are not included.
+- Every admission controller replica reports the same series. Use `max` instead of `sum` to avoid counting an exception more than once. If you collect metrics from several clusters, add your cluster label to each `by` clause.
+- The list can be incomplete for a short time while an admission controller replica starts.
+
+#### Use cases
+
+- The cluster admin wants a list of all policy exceptions in the cluster.
+- The cluster admin wants to be alerted before an exception expires, or to find expired exceptions to clean up.
+- The cluster admin wants to know which exceptions refer to a certain policy.
+
+#### Useful Queries
+
+- Number of exceptions in each Namespace:<br>
+  `count by (exception_namespace) (max by (exception_namespace, exception_name) (kyverno_policy_exception_info))`
+
+- Exceptions that refer to a policy:<br>
+  `max by (exception_namespace, exception_name) (kyverno_policy_exception_info{policy_kind="ValidatingPolicy", policy_name="require-labels"})`
+
+- Exceptions that have expired:<br>
+  `max by (exception_namespace, exception_name) (kyverno_policy_exception_expires_at) <= time()`
+
+- Exceptions that expire in the next 7 days, with the seconds left:<br>
+  `0 < (max by (exception_namespace, exception_name) (kyverno_policy_exception_expires_at) - time()) < 7 * 86400`
+
+---
+
 ## Other Metrics
 
 ### Client Queries
