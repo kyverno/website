@@ -7,7 +7,7 @@ excerpt: Complete guide for migrating from `ClusterPolicy` to CEL-based policy t
 This guide helps you migrate from `ClusterPolicy` to the new CEL-based [policy types](/docs/policy-types/overview/).
 
 :::caution[Deprecation Notice]
-`ClusterPolicy`, `Policy`, `CleanupPolicy`, and the legacy `kyverno.io` PolicyException are deprecated as of Kyverno v1.19 and will be **removed in v1.20**. The CEL-based policy types provide full feature parity as of v1.19. Plan your migration now — see the [deprecation schedule](https://release-1-18-0.kyverno.io/docs/policy-types/overview#deprecation-schedule-for-legacy-types).
+As of Kyverno v1.20, the legacy `ClusterPolicy`, `Policy`, `CleanupPolicy`, `ClusterCleanupPolicy`, and `kyverno.io` `PolicyException` types are **no longer executed or enforced**. Their APIs remain available only to read, list, export, and delete existing resources. Migrate to the CEL-based policy types, which provide full feature parity as of v1.19, **before** you upgrade to v1.20 or later. See [Upgrading to Kyverno v1.20](/docs/installation/upgrading/#upgrading-to-kyverno-v120).
 :::
 
 :::note[Tip]
