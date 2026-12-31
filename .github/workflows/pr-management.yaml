@@ -32,7 +32,7 @@ jobs:
       issues: write
       checks: read
       actions: read
-    uses: kyverno/assistant/.github/workflows/pr-management.yml@923ea7a4d2c3e658ace635bab8928091c07bf229
+    uses: kyverno/assistant/.github/workflows/pr-management.yml@92b99b335da980ce546e182ee6faadd6b02a2c67
     with:
       mode: readiness
       dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
@@ -47,7 +47,7 @@ jobs:
       issues: write
       checks: read
       actions: read
-    uses: kyverno/assistant/.github/workflows/pr-management.yml@923ea7a4d2c3e658ace635bab8928091c07bf229
+    uses: kyverno/assistant/.github/workflows/pr-management.yml@92b99b335da980ce546e182ee6faadd6b02a2c67
     with:
       mode: stale
       dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
